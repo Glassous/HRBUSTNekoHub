@@ -1129,9 +1129,10 @@ onUnmounted(() => {
               </span>
               <span
                 v-if="(item.uploader_is_contributor || item.uploader_badge_kind === 'contributor') && item.uploader_role !== 'admin'"
-                class="inline-flex items-center rounded-full bg-tertiary-container px-1.5 py-0.5 typescale-label-sm font-medium text-on-tertiary-container whitespace-nowrap"
+                class="contributor-badge-pill inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 typescale-label-sm font-medium whitespace-nowrap"
               >
-                贡献者
+                <MIcon name="workspace_premium" :size="12" class="text-[#059669] dark:text-[#34d399]" />
+                <span>贡献者</span>
               </span>
             </span>
           </div>

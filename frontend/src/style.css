@@ -11,3 +11,33 @@
   letter-spacing: 0.03em;
   -webkit-font-smoothing: antialiased;
 }
+
+.contributor-badge-pill {
+  border: 1px solid rgb(13 148 136 / 0.34);
+  background: linear-gradient(
+    120deg,
+    rgb(5 150 105 / 0.12) 0%,
+    rgb(13 148 136 / 0.12) 50%,
+    rgb(2 132 199 / 0.12) 100%
+  );
+  color: #065f46;
+}
+
+:root[data-theme='dark'] .contributor-badge-pill {
+  border-color: rgb(45 212 191 / 0.38);
+  background: linear-gradient(
+    120deg,
+    rgb(52 211 153 / 0.16) 0%,
+    rgb(45 212 191 / 0.16) 50%,
+    rgb(56 189 248 / 0.16) 100%
+  );
+  color: #a7f3d0;
+}
+
+@media (forced-colors: active) {
+  .contributor-badge-pill {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

@@ -685,12 +685,13 @@ onUnmounted(() => {
                 />
               </div>
               <div class="flex flex-wrap items-center gap-1">
-                <MTag
+                <span
                   v-if="spaceData.user.is_contributor && spaceData.user.role !== 'admin'"
-                  label="贡献者"
-                  tone="tertiary"
-                  icon="workspace_premium"
-                />
+                  class="contributor-badge-pill inline-flex items-center gap-1 rounded-full px-2 py-0.5 typescale-label-sm font-medium whitespace-nowrap"
+                >
+                  <MIcon name="workspace_premium" :size="14" class="text-[#059669] dark:text-[#34d399]" />
+                  <span>贡献者</span>
+                </span>
                 <MTag
                   v-if="spaceData.user.major_name"
                   :label="spaceData.user.major_name"

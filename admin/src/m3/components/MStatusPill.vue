@@ -29,8 +29,13 @@ const resolved = computed(() => props.meta ?? badgeMeta.value!)
 const isFeaturedAuthor = computed(
   () => !isGoldAdmin.value && badgeMeta.value?.kind === 'featured_author',
 )
+const isContributor = computed(
+  () => !isGoldAdmin.value && badgeMeta.value?.kind === 'contributor',
+)
 const verifiedPaths = computed(() => resolveIconPaths('verified', true))
+const contributorPaths = computed(() => resolveIconPaths('workspace_premium', true))
 const rainbowGradId = `m3-rainbow-verified-${useId()}`
+const contributorGradId = `m3-contributor-medal-${useId()}`
 </script>
 
 <template>
@@ -87,6 +92,53 @@ const rainbowGradId = `m3-rainbow-verified-${useId()}`
         :key="idx"
         :d="d"
         :fill="`url(#${rainbowGradId})`"
+      />
+    </svg>
+    <span v-if="!iconOnly">{{ resolved.label }}</span>
+  </span>
+  <span
+    v-else-if="isContributor"
+    :title="resolved.label"
+    :aria-label="iconOnly ? resolved.label : undefined"
+    :role="iconOnly ? 'img' : undefined"
+    :class="
+      iconOnly
+        ? 'inline-flex shrink-0 items-center justify-center'
+        : 'contributor-pill inline-flex items-center gap-1 rounded-full border px-2.5 py-1 typescale-label-md font-medium whitespace-nowrap'
+    "
+  >
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      :width="iconOnly ? 18 : 16"
+      :height="iconOnly ? 18 : 16"
+      :class="
+        iconOnly
+          ? 'contributor-medal-svg inline-block h-[18px] w-[18px] shrink-0 select-none'
+          : 'contributor-medal-svg inline-block h-4 w-4 shrink-0 select-none'
+      "
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient
+          :id="contributorGradId"
+          x1="3"
+          y1="2"
+          x2="21"
+          y2="22"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" class="contributor-stop-1" />
+          <stop offset="50%" class="contributor-stop-2" />
+          <stop offset="100%" class="contributor-stop-3" />
+        </linearGradient>
+      </defs>
+      <path
+        v-for="(d, idx) in contributorPaths"
+        :key="idx"
+        :d="d"
+        :fill="`url(#${contributorGradId})`"
       />
     </svg>
     <span v-if="!iconOnly">{{ resolved.label }}</span>
@@ -173,6 +225,48 @@ const rainbowGradId = `m3-rainbow-verified-${useId()}`
   color: var(--md-sys-color-on-surface);
 }
 
+.contributor-stop-1 {
+  stop-color: #059669;
+}
+.contributor-stop-2 {
+  stop-color: #0d9488;
+}
+.contributor-stop-3 {
+  stop-color: #0284c7;
+}
+
+:root[data-theme='dark'] .contributor-stop-1 {
+  stop-color: #34d399;
+}
+:root[data-theme='dark'] .contributor-stop-2 {
+  stop-color: #2dd4bf;
+}
+:root[data-theme='dark'] .contributor-stop-3 {
+  stop-color: #38bdf8;
+}
+
+.contributor-pill {
+  border-color: rgb(13 148 136 / 0.34);
+  background: linear-gradient(
+    120deg,
+    rgb(5 150 105 / 0.12) 0%,
+    rgb(13 148 136 / 0.12) 50%,
+    rgb(2 132 199 / 0.12) 100%
+  );
+  color: #065f46;
+}
+
+:root[data-theme='dark'] .contributor-pill {
+  border-color: rgb(45 212 191 / 0.36);
+  background: linear-gradient(
+    120deg,
+    rgb(52 211 153 / 0.16) 0%,
+    rgb(45 212 191 / 0.16) 50%,
+    rgb(56 189 248 / 0.16) 100%
+  );
+  color: #a7f3d0;
+}
+
 .gold-admin-badge {
   border-color: #d99b1e;
   background: linear-gradient(135deg, #fff7d1 0%, #ffe082 52%, #ffd043 100%);
@@ -188,11 +282,13 @@ const rainbowGradId = `m3-rainbow-verified-${useId()}`
 }
 
 @media (forced-colors: active) {
-  .rainbow-verified-svg path {
+  .rainbow-verified-svg path,
+  .contributor-medal-svg path {
     fill: CanvasText;
   }
 
   .featured-author-pill,
+  .contributor-pill,
   .gold-admin-badge {
     border-color: CanvasText;
     background: Canvas;
