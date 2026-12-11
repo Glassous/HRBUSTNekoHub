@@ -61,6 +61,7 @@ type dynamicDTO struct {
 	UserAvatarURL       string              `json:"user_avatar_url,omitempty"`
 	UserBadge           string              `json:"user_badge"`
 	UserBadgeKind       string              `json:"user_badge_kind"`
+	UserIsContributor   bool                `json:"user_is_contributor"`
 	UserRole            string              `json:"user_role,omitempty"`
 	MajorID             *uint               `json:"major_id,omitempty"`
 	MajorName           string              `json:"major_name,omitempty"`
@@ -91,6 +92,7 @@ func toDynamicDTO(d *model.DynamicPost) dynamicDTO {
 		UserAvatarURL:    d.User.AvatarURL(),
 		UserBadge:        d.User.BadgeLabel(),
 		UserBadgeKind:    d.User.BadgeKind(),
+		UserIsContributor: d.User.IsEffectiveContributor(),
 		UserRole:         d.User.Role,
 		MajorID:          d.MajorID,
 		CourseName:       d.CourseName,

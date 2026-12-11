@@ -133,6 +133,12 @@ async function handleToggleLike() {
               :label="post.user_badge"
               :role="post.user_role"
             />
+            <span
+              v-if="(post.user_is_contributor || post.user_badge_kind === 'contributor') && post.user_role !== 'admin'"
+              class="inline-flex items-center rounded-full bg-tertiary-container px-1.5 py-0.5 typescale-label-sm font-medium text-on-tertiary-container whitespace-nowrap"
+            >
+              贡献者
+            </span>
           </div>
           <p class="typescale-label-sm text-on-surface-variant">
             {{ formatDateTime(post.created_at) }}

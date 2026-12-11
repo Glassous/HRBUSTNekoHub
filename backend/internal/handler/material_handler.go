@@ -253,9 +253,11 @@ type materialPublicDTO struct {
 	UploaderCollege   string                  `json:"uploader_college,omitempty"`
 	UploaderVerified  bool                    `json:"uploader_verified"`
 	UploaderBanned    bool                    `json:"uploader_banned"`
-	UploaderBadge     string                  `json:"uploader_badge"`
-	UploaderBadgeKind string                  `json:"uploader_badge_kind"`
-	UploaderRole      string                  `json:"uploader_role,omitempty"`
+	UploaderBadge            string                  `json:"uploader_badge"`
+	UploaderBadgeKind        string                  `json:"uploader_badge_kind"`
+	UploaderRole             string                  `json:"uploader_role,omitempty"`
+	UploaderIsFeaturedAuthor bool                    `json:"uploader_is_featured_author"`
+	UploaderIsContributor    bool                    `json:"uploader_is_contributor"`
 	Collections       []materialCollectionRef `json:"collections,omitempty"`
 	DownloadCount     int64                   `json:"download_count"`
 	LikeCount         int64                   `json:"like_count"`
@@ -317,9 +319,11 @@ func toMaterialPublicDTO(m *model.Material) materialPublicDTO {
 		UploaderCollege:   uploaderCollege,
 		UploaderVerified:  m.Uploader.IsVerified,
 		UploaderBanned:    m.Uploader.IsBanned,
-		UploaderBadge:     m.Uploader.BadgeLabel(),
-		UploaderBadgeKind: m.Uploader.BadgeKind(),
-		UploaderRole:      m.Uploader.Role,
+		UploaderBadge:            m.Uploader.BadgeLabel(),
+		UploaderBadgeKind:        m.Uploader.BadgeKind(),
+		UploaderRole:             m.Uploader.Role,
+		UploaderIsFeaturedAuthor: m.Uploader.IsEffectiveFeaturedAuthor(),
+		UploaderIsContributor:    m.Uploader.IsEffectiveContributor(),
 		DownloadCount:     m.DownloadCount,
 		LikeCount:         m.LikeCount,
 		FavoriteCount:     m.FavoriteCount,

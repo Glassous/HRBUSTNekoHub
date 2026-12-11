@@ -742,6 +742,11 @@ onMounted(async () => {
                   :label="auth.user.badge_label"
                   :role="auth.user.role"
                 />
+                <MStatusPill
+                  v-if="auth.user.is_contributor && auth.user.badge !== 'contributor' && auth.user.role !== 'admin'"
+                  badge="contributor"
+                  label="贡献者"
+                />
               </div>
               <p class="truncate typescale-body-sm text-on-surface-variant">
                 {{ auth.user.email }}

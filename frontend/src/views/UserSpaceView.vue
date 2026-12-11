@@ -686,6 +686,12 @@ onUnmounted(() => {
               </div>
               <div class="flex flex-wrap items-center gap-1">
                 <MTag
+                  v-if="spaceData.user.is_contributor && spaceData.user.role !== 'admin'"
+                  label="贡献者"
+                  tone="tertiary"
+                  icon="workspace_premium"
+                />
+                <MTag
                   v-if="spaceData.user.major_name"
                   :label="spaceData.user.major_name"
                   tone="secondary"

@@ -1122,13 +1122,13 @@ onUnmounted(() => {
                 :role="item.uploader_role"
               />
               <span
-                v-if="item.uploader_badge_kind === 'featured_author' && item.uploader_role !== 'admin'"
+                v-if="(item.uploader_is_featured_author || item.uploader_badge_kind === 'featured_author') && item.uploader_role !== 'admin'"
                 class="featured-author-home-label inline-flex items-center rounded-full px-1.5 py-0.5 typescale-label-sm font-medium whitespace-nowrap"
               >
                 精选作者
               </span>
               <span
-                v-else-if="item.uploader_badge_kind === 'contributor' && item.uploader_role !== 'admin'"
+                v-if="(item.uploader_is_contributor || item.uploader_badge_kind === 'contributor') && item.uploader_role !== 'admin'"
                 class="inline-flex items-center rounded-full bg-tertiary-container px-1.5 py-0.5 typescale-label-sm font-medium text-on-tertiary-container whitespace-nowrap"
               >
                 贡献者

@@ -67,8 +67,9 @@ type commentDTO struct {
 	UserNickname     string       `json:"user_nickname"`
 	UserAvatarURL    string       `json:"user_avatar_url,omitempty"`
 	UserBadge        string       `json:"user_badge"`
-	UserBadgeKind    string       `json:"user_badge_kind"`
-	UserRole         string       `json:"user_role,omitempty"`
+	UserBadgeKind     string       `json:"user_badge_kind"`
+	UserIsContributor bool         `json:"user_is_contributor"`
+	UserRole          string       `json:"user_role,omitempty"`
 	IsUploader       bool         `json:"is_uploader"`
 	RootID           *uint        `json:"root_id,omitempty"`
 	ParentID         *uint        `json:"parent_id,omitempty"`
@@ -97,8 +98,9 @@ func toCommentDTO(c *model.Comment, uploaderID uint) commentDTO {
 		UserNickname:     c.User.Nickname,
 		UserAvatarURL:    c.User.AvatarURL(),
 		UserBadge:        c.User.BadgeLabel(),
-		UserBadgeKind:    c.User.BadgeKind(),
-		UserRole:         c.User.Role,
+		UserBadgeKind:     c.User.BadgeKind(),
+		UserIsContributor: c.User.IsEffectiveContributor(),
+		UserRole:          c.User.Role,
 		IsUploader:       c.UserID == uploaderID,
 		RootID:           c.RootID,
 		ParentID:         c.ParentID,

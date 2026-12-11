@@ -152,6 +152,8 @@ export interface Material {
   uploader_badge: string
   uploader_badge_kind?: BadgeKind
   uploader_role?: 'user' | 'admin'
+  uploader_is_featured_author?: boolean
+  uploader_is_contributor?: boolean
   collections?: CollectionRef[]
   download_count: number
   like_count: number
@@ -183,6 +185,7 @@ export interface OutdatedFeedbackItem {
   user_avatar_url?: string
   user_badge: string
   user_badge_kind?: BadgeKind
+  user_is_contributor?: boolean
   user_role?: 'user' | 'admin'
   reason: string
   status: 'pending' | 'accepted' | 'dismissed'
@@ -205,6 +208,7 @@ export interface CommentItem {
   user_avatar_url?: string
   user_badge: string
   user_badge_kind?: BadgeKind
+  user_is_contributor?: boolean
   user_role?: 'user' | 'admin'
   is_uploader: boolean
   root_id?: number
@@ -235,6 +239,7 @@ export interface FavoriteCommentItem {
   user_avatar_url?: string
   user_badge: string
   user_badge_kind?: BadgeKind
+  user_is_contributor?: boolean
   user_role?: 'user' | 'admin'
   content: string
   status?: 'active' | 'hidden' | 'deleted'
@@ -363,6 +368,7 @@ export interface DynamicPostItem {
   user_avatar_url?: string
   user_badge: string
   user_badge_kind?: BadgeKind
+  user_is_contributor?: boolean
   user_role?: 'user' | 'admin'
   major_id?: number | null
   major_name?: string
@@ -393,6 +399,7 @@ export interface DynamicCommentItem {
   user_avatar_url?: string
   user_badge: string
   user_badge_kind?: BadgeKind
+  user_is_contributor?: boolean
   user_role?: 'user' | 'admin'
   is_author: boolean
   is_uploader?: boolean
