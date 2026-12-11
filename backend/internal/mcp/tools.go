@@ -257,8 +257,10 @@ func allTools() []toolDef {
 		},
 		{
 			Name:        "list_my_collections",
-			Description: "列出当前账号拥有的个人合集及资料 ID（不是公开专业专题目录）",
-			InputSchema: objSchema(map[string]any{}),
+			Description: "列出自己的个人合集，含 parent_id 和资料 ID。可按上级筛选",
+			InputSchema: objSchema(map[string]any{
+				"parent_id": prop("integer", "省略列出所有，0 列出顶层，其他编号列出指定合集的直接子合集"),
+			}),
 			Annotations: ro,
 		},
 		{
@@ -268,6 +270,7 @@ func allTools() []toolDef {
 				"title":        prop("string", "合集名称"),
 				"description":  prop("string", "合集简介（可选）"),
 				"material_ids": propIntArray("待加入的自有资料 ID 列表（可选）"),
+				"parent_id":    prop("integer", "上级个人合集 ID（可选）；省略或 0 为顶层"),
 			}, "title"),
 		},
 		{
@@ -278,6 +281,23 @@ func allTools() []toolDef {
 				"material_ids":  propIntArray("待加入的自有资料 ID 列表"),
 			}, "collection_id", "material_ids"),
 			Annotations: idemp,
+		},
+		{
+			Name:        "move_personal_collection",
+			Description: "移动自己的个人合集及其下级合集，不修改材料 ID 或公开范围",
+			InputSchema: objSchema(map[string]any{
+				"collection_id": prop("integer", "待移动的个人合集 ID"),
+				"parent_id":     prop("integer", "目标上级个人合集 ID，0 为顶层"),
+			}, "collection_id", "parent_id"),
+			Annotations: idemp,
+		},
+		{
+			Name:        "delete_empty_personal_collection",
+			Description: "只删除自己的空个人合集，有任何资料关联或子合集时拒绝，不级联",
+			InputSchema: objSchema(map[string]any{
+				"collection_id": prop("integer", "自己的空个人合集 ID"),
+			}, "collection_id"),
+			Annotations: &toolAnnotations{DestructiveHint: true, IdempotentHint: true},
 		},
 		{
 			Name:        "check_duplicate_material",

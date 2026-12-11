@@ -15,7 +15,7 @@ func AgentGuideMarkdown() string {
   - 登录与状态：auth_status、auth_login、auth_logout
   - 搜索与浏览：list_majors、list_courses、list_major_collections、search_materials、get_material、get_material_comments、get_collection、search_dynamics
   - 下载与预览（需登录密钥）：download_material、preview_material
-  - 上传与管理（需已认证且未禁言账号的密钥）：get_upload_limits、create_major_collection、list_my_collections、create_personal_collection、add_personal_collection_items、check_duplicate_material、presign_upload、confirm_upload、list_my_materials、update_my_material、delete_my_material
+  - 上传与管理（需已认证且未禁言账号的密钥）：get_upload_limits、create_major_collection、list_my_collections、create_personal_collection、add_personal_collection_items、move_personal_collection、delete_empty_personal_collection、check_duplicate_material、presign_upload、confirm_upload、list_my_materials、update_my_material、delete_my_material
 
 ## 2. 无法使用 MCP 时的普通网页 REST 接口降级
 - 公开检索（无需认证）：
@@ -37,6 +37,8 @@ func AgentGuideMarkdown() string {
   - POST /api/agent/uploads/collections
   - GET/POST /api/agent/uploads/personal-collections
   - POST /api/agent/uploads/personal-collections/<id>/items
+  - PATCH /api/agent/uploads/personal-collections/<id>/parent (parent_id=0 为顶层，最多 8 层)
+  - DELETE /api/agent/uploads/personal-collections/<id> (仅自己的空合集，不级联)
   - POST /api/agent/uploads/check-duplicate
   - POST /api/agent/uploads/presign
   - PUT <upload_url>（仅发送 upload_headers，禁止附带站点密钥或 Cookie，禁止重定向）

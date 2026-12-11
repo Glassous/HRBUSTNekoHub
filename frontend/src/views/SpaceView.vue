@@ -71,6 +71,73 @@ const followsSubTab = ref<'following' | 'followers'>('following')
 
 const myMaterials = ref<Material[]>([])
 const myCollections = ref<CollectionSummary[]>([])
+const activeFolderId = ref<number | null>(null)
+const collectionParentForNew = ref<number | null>(null)
+const moveCollectionTarget = ref<CollectionSummary | null>(null)
+const moveParentChoice = ref<number>(0)
+const movingCollection = ref(false)
+const collectionById = computed(() => new Map(myCollections.value.map((col) => [col.id, col])))
+const childFolderCounts = computed(() => {
+  const counts = new Map<number, number>()
+  for (const col of myCollections.value) {
+    if (col.parent_id != null) counts.set(col.parent_id, (counts.get(col.parent_id) ?? 0) + 1)
+  }
+  return counts
+})
+const activeFolder = computed(() => activeFolderId.value == null ? null : collectionById.value.get(activeFolderId.value) ?? null)
+const visibleFolders = computed(() => myCollections.value.filter((col) => (col.parent_id ?? null) === (activeFolder.value?.id ?? null)))
+function collectionPath(current: CollectionSummary | null) {
+  const path: CollectionSummary[] = []
+  const seen = new Set<number>()
+  let cursor = current
+  while (cursor && !seen.has(cursor.id)) {
+    path.unshift(cursor)
+    seen.add(cursor.id)
+    cursor = cursor.parent_id == null ? null : collectionById.value.get(cursor.parent_id) ?? null
+  }
+  return path
+}
+const folderBreadcrumbs = computed(() => collectionPath(activeFolder.value))
+function collectionPathLabel(col: CollectionSummary) {
+  return collectionPath(col).map((part) => part.title).join(' / ')
+}
+const activeFolderFiles = computed(() => {
+  const ids = new Set(activeFolder.value?.material_ids ?? [])
+  return myMaterials.value.filter((mat) => ids.has(mat.id))
+})
+function canSelectCollectionParent(candidate: CollectionSummary) {
+  let cursor: CollectionSummary | null = candidate
+  const seen = new Set<number>()
+  while (cursor) {
+    if (cursor.id === moveCollectionTarget.value?.id || seen.has(cursor.id)) return false
+    seen.add(cursor.id)
+    cursor = cursor.parent_id == null ? null : collectionById.value.get(cursor.parent_id) ?? null
+  }
+  return candidate.status !== 'hidden'
+}
+function onMoveDialogOpenChanged(open: boolean) {
+  if (!open && !movingCollection.value) moveCollectionTarget.value = null
+}
+async function moveCollection() {
+  const target = moveCollectionTarget.value
+  if (!target || movingCollection.value) return
+  movingCollection.value = true
+  try {
+    await apiRequest(`/api/my/collections/${target.id}/parent`, {
+      method: 'PATCH',
+      body: JSON.stringify({ parent_id: Number(moveParentChoice.value) }),
+    })
+    moveCollectionTarget.value = null
+    catalog.notifyCollectionsChanged()
+    await loadSpaceData()
+    snackbar.show('合集已移动')
+  } catch (e) {
+    snackbar.error((e as Error).message || '移动合集失败')
+  } finally {
+    movingCollection.value = false
+  }
+}
+
 const myDynamics = ref<DynamicPostItem[]>([])
 const myLikedMaterials = ref<Material[]>([])
 const myLikedComments = ref<FavoriteCommentItem[]>([])
@@ -421,6 +488,7 @@ async function confirmDeleteDynamic() {
 
 /* ---------------------------------------------------------- 合集创建与编辑 */
 function openCreateCollection() {
+  collectionParentForNew.value = activeSection.value === 'collections' ? activeFolder.value?.id ?? null : null
   editingCollection.value = null
   colFormTitle.value = ''
   colFormDesc.value = ''
@@ -454,7 +522,7 @@ async function submitCollectionForm() {
     } else {
       await apiRequest('/api/my/collections', {
         method: 'POST',
-        body: JSON.stringify({ title, description: colFormDesc.value.trim() }),
+        body: JSON.stringify({ title, description: colFormDesc.value.trim(), parent_id: collectionParentForNew.value }),
       })
       snackbar.show('合集已创建')
     }
@@ -1052,24 +1120,50 @@ onMounted(() => {
               <div>
                 <h2 class="typescale-title-md font-medium text-on-surface">我的合集</h2>
                 <p class="mt-0.5 typescale-body-sm text-on-surface-variant">
-                  将系列课件、历年真题打包成合集；解散合集不会删除原始资料文件
+                  按学期、课程整理：每个合集可以包含下级合集和资料。
                 </p>
               </div>
-              <MButton variant="filled" size="s" icon="add" @click="openCreateCollection">
-                新建合集
+              <MButton v-if="activeFolder?.status !== 'hidden'" variant="filled" size="s" icon="add" @click="openCreateCollection">
+                {{ activeFolder ? '新建子合集' : '新建合集' }}
               </MButton>
             </div>
+            <nav class="mt-3 flex flex-wrap items-center gap-1" aria-label="合集路径">
+              <MButton variant="text" size="xs" icon="home" :disabled="!activeFolder" @click="activeFolderId = null">
+                顶层
+              </MButton>
+              <template v-for="folder in folderBreadcrumbs" :key="folder.id">
+                <MIcon name="chevron_right" :size="16" aria-hidden="true" />
+                <MButton variant="text" size="xs" :disabled="folder.id === activeFolder?.id" @click="activeFolderId = folder.id">
+                  {{ folder.title }}
+                </MButton>
+              </template>
+            </nav>
           </MCard>
 
-          <MCard v-if="myCollections.length === 0" variant="outlined" padding="lg">
+          <MCard v-if="activeFolder" variant="outlined" padding="md">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="typescale-title-md text-on-surface">当前合集资料（{{ activeFolderFiles.length }}）</h3>
+              <MButton variant="tonal" size="xs" @click="openManageCollection(activeFolder)">管理资料</MButton>
+            </div>
+            <ul v-if="activeFolderFiles.length" class="mt-2 space-y-1">
+              <li v-for="file in activeFolderFiles" :key="file.id">
+                <MButton v-if="file.status === 'active'" variant="text" size="xs"
+                  @click="router.push({ path: '/', query: { material: String(file.id) } })">{{ file.title }}</MButton>
+                <span v-else class="typescale-body-sm text-on-surface-variant">{{ file.title }} · 尚未公开</span>
+              </li>
+            </ul>
+            <p v-else class="mt-2 typescale-body-sm text-on-surface-variant">当前层没有直接加入的资料。</p>
+          </MCard>
+
+          <MCard v-if="visibleFolders.length === 0" variant="outlined" padding="lg">
             <MEmptyState
               icon="collections_bookmark"
-              title="还没有创建合集"
-              description="你可以把同门课程的课件、实验或往年试卷整理成合集，方便同学一键打包浏览"
+              :title="activeFolder ? '没有子合集' : '还没有创建合集'"
+              :description="activeFolder ? '可在当前合集下面按课程或主题继续整理。' : '可以先按学期创建合集，再整理课程资料。'"
             >
               <template #actions>
-                <MButton variant="filled" icon="add" @click="openCreateCollection">
-                  创建第一个合集
+                <MButton v-if="activeFolder?.status !== 'hidden'" variant="filled" icon="add" @click="openCreateCollection">
+                  {{ activeFolder ? '新建子合集' : '创建第一个合集' }}
                 </MButton>
               </template>
             </MEmptyState>
@@ -1080,7 +1174,7 @@ onMounted(() => {
             class="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))]"
           >
             <MCard
-              v-for="col in myCollections"
+              v-for="col in visibleFolders"
               :key="col.id"
               variant="outlined"
               class="flex flex-col justify-between gap-4"
@@ -1092,6 +1186,8 @@ onMounted(() => {
                     <h3 class="truncate typescale-title-md text-on-surface">{{ col.title }}</h3>
                   </div>
                   <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <MTag v-if="childFolderCounts.get(col.id)"
+                      :label="`${childFolderCounts.get(col.id)} 个子合集`" tone="secondary" />
                     <MTag v-if="col.status === 'hidden'" label="仅自己可见 · 已被临时隐藏" tone="warning" />
                     <MTag :label="`${col.item_count} 份资料`" tone="primary" />
                   </div>
@@ -1112,9 +1208,9 @@ onMounted(() => {
                   variant="tonal"
                   size="xs"
                   icon="folder_open"
-                  @click="openManageCollection(col)"
+                  @click="activeFolderId = col.id"
                 >
-                  管理资料
+                  打开合集
                 </MButton>
                 <MButton
                   variant="text"
@@ -1124,6 +1220,10 @@ onMounted(() => {
                 >
                   目录查看
                 </MButton>
+                <MButton v-if="col.status !== 'hidden'" variant="text" size="xs"
+                  @click="moveParentChoice = col.parent_id ?? 0; moveCollectionTarget = col">
+                  移动
+                </MButton>
                 <MButton variant="text" size="xs" icon="edit" @click="openEditCollection(col)">
                   编辑
                 </MButton>
@@ -1132,6 +1232,7 @@ onMounted(() => {
                   size="xs"
                   tone="error"
                   icon="delete"
+                  :disabled="childFolderCounts.has(col.id)"
                   @click="deleteCollectionTarget = col"
                 >
                   解散
@@ -1497,6 +1598,9 @@ onMounted(() => {
       icon="collections_bookmark"
     >
       <div class="space-y-4">
+        <p v-if="!editingCollection && collectionParentForNew != null" class="typescale-body-sm text-on-surface-variant">
+          新建位置：{{ activeFolder ? collectionPathLabel(activeFolder) : '上级合集' }}
+        </p>
         <MTextField
           v-model="colFormTitle"
           label="合集名称"
@@ -1520,6 +1624,19 @@ onMounted(() => {
         <MButton variant="filled" :loading="savingCollection" @click="submitCollectionForm">
           {{ editingCollection ? '保存修改' : '创建合集' }}
         </MButton>
+      </template>
+    </MDialog>
+
+    <MDialog :open="!!moveCollectionTarget" size="sm" title="移动合集"
+      @update:open="onMoveDialogOpenChanged">
+      <p class="mb-3 typescale-body-sm text-on-surface-variant">
+        将「{{ moveCollectionTarget?.title }}」和它的子合集移到新的上级，资料不会被重新上传。
+      </p>
+      <MSelect v-model="moveParentChoice" label="目标上级"
+        :options="[{ value: 0, label: '顶层' }, ...myCollections.filter(canSelectCollectionParent).map((c) => ({ value: c.id, label: collectionPathLabel(c) }))]" />
+      <template #actions>
+        <MButton variant="text" :disabled="movingCollection" @click="moveCollectionTarget = null">取消</MButton>
+        <MButton variant="filled" :loading="movingCollection" @click="moveCollection">移动</MButton>
       </template>
     </MDialog>
 
@@ -1547,7 +1664,7 @@ onMounted(() => {
           label="目标合集"
           searchable
           search-placeholder="搜索我的合集..."
-          :options="myCollections.map((c) => ({ value: c.id, label: c.title, hint: `${c.total_item_count} 份` }))"
+          :options="myCollections.map((c) => ({ value: c.id, label: collectionPathLabel(c), hint: `${c.total_item_count} 份` }))"
         />
 
         <div v-else class="space-y-3">

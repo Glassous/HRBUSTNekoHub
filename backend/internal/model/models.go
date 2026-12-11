@@ -482,18 +482,20 @@ type AIPricingSetting struct {
 
 // Collection represents a user-created study material collection/series.
 type Collection struct {
-	ID           uint       `gorm:"primaryKey" json:"id"`
-	UserID       uint       `gorm:"index;not null" json:"user_id"`
-	User         User       `gorm:"foreignKey:UserID" json:"-"`
-	Scope        string     `gorm:"index;size:16;not null;default:personal" json:"scope"`
-	Title        string     `gorm:"size:80;not null" json:"title"`
-	Description  string     `gorm:"type:text" json:"description"`
-	Status       string     `gorm:"index;size:16;not null;default:active" json:"status"`
-	HiddenReason string     `gorm:"size:255;not null;default:''" json:"hidden_reason,omitempty"`
-	HiddenAt     *time.Time `json:"hidden_at,omitempty"`
-	HiddenBy     *uint      `json:"hidden_by,omitempty"`
-	CreatedAt    time.Time  `gorm:"index" json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID           uint        `gorm:"primaryKey" json:"id"`
+	UserID       uint        `gorm:"index;not null" json:"user_id"`
+	User         User        `gorm:"foreignKey:UserID" json:"-"`
+	Scope        string      `gorm:"index;size:16;not null;default:personal" json:"scope"`
+	ParentID     *uint       `gorm:"index" json:"parent_id,omitempty"`
+	Parent       *Collection `gorm:"foreignKey:ParentID;constraint:OnDelete:RESTRICT" json:"-"`
+	Title        string      `gorm:"size:80;not null" json:"title"`
+	Description  string      `gorm:"type:text" json:"description"`
+	Status       string      `gorm:"index;size:16;not null;default:active" json:"status"`
+	HiddenReason string      `gorm:"size:255;not null;default:''" json:"hidden_reason,omitempty"`
+	HiddenAt     *time.Time  `json:"hidden_at,omitempty"`
+	HiddenBy     *uint       `json:"hidden_by,omitempty"`
+	CreatedAt    time.Time   `gorm:"index" json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
 }
 
 // CollectionItem links a material to a user's collection.

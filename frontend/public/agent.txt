@@ -45,8 +45,10 @@ API 与 MCP 基地址默认是本指南所在站点的 HTTPS 源（若用户明�
 ### 上传与管理闭环（需已认证且未禁言账号的密钥）
 - `get_upload_limits`：获取 `max_file_size_bytes`、支持扩展名与标签规则。
 - `create_major_collection`：创建公开「专业资料」专题（同名直接返回已有项）。
-- `list_my_collections`：列出当前账号的个人合集与已关联资料 ID。
-- `create_personal_collection`：创建个人合集（`title`、可选 `description` 和 `material_ids`），不创建公开专业专题。
+- `list_my_collections`：列出自己的个人合集、上级 ID 及关联资料 ID（省略 `parent_id` 列全部，传 `0` 为顶层）。
+- `create_personal_collection`：创建个人合集（`title`、可选 `description`、`material_ids`、`parent_id`），不创建公开专业专题。
+- `move_personal_collection`：移动自己的个人合集，`parent_id: 0` 为顶层。最多 8 层，不允许形成环。
+- `delete_empty_personal_collection`：仅删除自己的空个人合集，不级联；资料（包括未发布资料）或子合集均会阻止删除。
 - `add_personal_collection_items`：将自己上传的资料加入个人合集（`collection_id`、`material_ids`）。
 - `check_duplicate_material`：按 `file_hash`（64 位十六进制 SHA-256）查重。
 - `presign_upload`：申请直传预签名 URL，返回 `material_id`、`upload_url`、`upload_headers`。
@@ -84,7 +86,7 @@ API 与 MCP 基地址默认是本指南所在站点的 HTTPS 源（若用户明�
 - `POST /api/agent/materials/<id>/download`：返回 `download_url`、`file_name`、`expires_in`、`expires_at`。随后用纯 HTTP `GET` 下载 `download_url`（不带站点密钥和 Cookie）。
 - `POST /api/agent/materials/<id>/preview`：返回 `preview_url`、`file_name`、`file_ext`、`content_type`、`expires_in`。
 
-个人合集使用相同的已认证、未禁言 Agent 密钥：`GET/POST /api/agent/uploads/personal-collections` 列出或创建，`POST /api/agent/uploads/personal-collections/<id>/items` 接收 `{"material_ids":[123]}`。
+个人合集使用相同的已认证、未禁言 Agent 密钥（不会改变资料的可见范围）：`GET/POST /api/agent/uploads/personal-collections` 列出或创建，`POST /api/agent/uploads/personal-collections/<id>/items` 接收 `{"material_ids":[123]}`。使用 `PATCH /api/agent/uploads/personal-collections/<id>/parent` 移动（`{"parent_id":0}` 为顶层），用 `DELETE /api/agent/uploads/personal-collections/<id>` 删除自己的空合集。
 
 ### 3.4 上传与管理闭环（需已认证且未禁言账号的 `nh_up_...` 密钥）
 1. `GET /api/agent/uploads/limits`：获取 `max_file_size_bytes`。

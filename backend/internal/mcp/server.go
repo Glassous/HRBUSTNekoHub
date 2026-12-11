@@ -88,6 +88,8 @@ func FallbackDescriptor(mcpEnabled bool) map[string]any {
 				{"method": "GET", "path": "/api/agent/uploads/personal-collections", "purpose": "列出自己的个人合集"},
 				{"method": "POST", "path": "/api/agent/uploads/personal-collections", "purpose": "创建个人合集"},
 				{"method": "POST", "path": "/api/agent/uploads/personal-collections/:id/items", "purpose": "将自己的资料加入自己的个人合集"},
+				{"method": "PATCH", "path": "/api/agent/uploads/personal-collections/:id/parent", "purpose": "移动自己的个人合集"},
+				{"method": "DELETE", "path": "/api/agent/uploads/personal-collections/:id", "purpose": "删除自己的空个人合集（不级联）"},
 				{"method": "POST", "path": "/api/agent/uploads/check-duplicate", "purpose": "按 SHA-256 查重"},
 				{"method": "POST", "path": "/api/agent/uploads/presign", "purpose": "申请直传预签名 URL"},
 				{"method": "POST", "path": "/api/agent/uploads/:id/confirm", "purpose": "确认文件直传并发布"},
@@ -595,14 +597,24 @@ func (s *Server) handleToolCall(ctx context.Context, authHeader string, sess *Se
 		}
 		return s.dispatchTool(ctx, user, http.MethodPost, "/api/agent/uploads/collections", params.Arguments, req.ID, "")
 
-	case "list_my_collections", "create_personal_collection", "add_personal_collection_items":
+	case "list_my_collections", "create_personal_collection", "add_personal_collection_items", "move_personal_collection", "delete_empty_personal_collection":
 		if user == nil {
 			return rpcOKResp(req.ID, errToolResult(requireAuthMessage(authErr), nil))
 		}
 		const target = "/api/agent/uploads/personal-collections"
 		switch params.Name {
 		case "list_my_collections":
-			return s.dispatchTool(ctx, user, http.MethodGet, target, nil, req.ID, "")
+			path := target
+			if raw, exists := params.Arguments["parent_id"]; exists {
+				if raw == float64(0) {
+					path += "?parent_id=0"
+				} else if id, ok := uintArg(params.Arguments, "parent_id"); ok {
+					path += fmt.Sprintf("?parent_id=%d", id)
+				} else {
+					return rpcOKResp(req.ID, errToolResult("请提供非负整数 parent_id", nil))
+				}
+			}
+			return s.dispatchTool(ctx, user, http.MethodGet, path, nil, req.ID, "")
 		case "create_personal_collection":
 			return s.dispatchTool(ctx, user, http.MethodPost, target, params.Arguments, req.ID, "")
 		default:
@@ -610,7 +622,14 @@ func (s *Server) handleToolCall(ctx context.Context, authHeader string, sess *Se
 			if !ok {
 				return rpcOKResp(req.ID, errToolResult("请提供有效的 collection_id", nil))
 			}
-			return s.dispatchTool(ctx, user, http.MethodPost, fmt.Sprintf("%s/%d/items", target, id), params.Arguments, req.ID, "")
+			switch params.Name {
+			case "move_personal_collection":
+				return s.dispatchTool(ctx, user, http.MethodPatch, fmt.Sprintf("%s/%d/parent", target, id), params.Arguments, req.ID, "")
+			case "delete_empty_personal_collection":
+				return s.dispatchTool(ctx, user, http.MethodDelete, fmt.Sprintf("%s/%d", target, id), nil, req.ID, "")
+			default:
+				return s.dispatchTool(ctx, user, http.MethodPost, fmt.Sprintf("%s/%d/items", target, id), params.Arguments, req.ID, "")
+			}
 		}
 
 	case "check_duplicate_material":

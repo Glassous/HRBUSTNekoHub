@@ -228,15 +228,15 @@ func TestMCPProtocolSearchLoginAndUploadClosedLoop(t *testing.T) {
 	// tools/list includes the full catalog
 	_, listResp := doMCPPost(t, r, sid, "", `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`, http.StatusOK)
 	toolsRaw, _ := listResp.Result["tools"].([]any)
-	if len(toolsRaw) != 24 {
-		t.Fatalf("tools count = %d, want 24", len(toolsRaw))
+	if len(toolsRaw) != 26 {
+		t.Fatalf("tools count = %d, want 26", len(toolsRaw))
 	}
 	var toolNames []string
 	for _, it := range toolsRaw {
 		m, _ := it.(map[string]any)
 		toolNames = append(toolNames, fmt.Sprint(m["name"]))
 	}
-	for _, want := range []string{"auth_status", "auth_login", "auth_logout", "search_materials", "download_material", "presign_upload", "confirm_upload", "update_my_material", "delete_my_material", "list_my_collections", "create_personal_collection", "add_personal_collection_items"} {
+	for _, want := range []string{"auth_status", "auth_login", "auth_logout", "search_materials", "download_material", "presign_upload", "confirm_upload", "update_my_material", "delete_my_material", "list_my_collections", "create_personal_collection", "add_personal_collection_items", "move_personal_collection", "delete_empty_personal_collection"} {
 		if !slices.Contains(toolNames, want) {
 			t.Fatalf("missing expected tool %q in %v", want, toolNames)
 		}
@@ -434,8 +434,114 @@ func TestMCPProtocolSearchLoginAndUploadClosedLoop(t *testing.T) {
 		t.Fatalf("personal collection tool accepted a major collection: %v", sc)
 	}
 
+	createCollection := func(rid int, title string, parentID uint, materialIDs ...uint) uint {
+		t.Helper()
+		b := map[string]any{"title": title, "parent_id": parentID, "material_ids": materialIDs}
+		isErr, sc, _ := callMCPTool(t, r, "", verifiedKey, rid, "create_personal_collection", b)
+		if isErr {
+			t.Fatalf("create %s: %v", title, sc)
+		}
+		return uint(sc["item"].(map[string]any)["id"].(float64))
+	}
+	deleteCollection := func(rid int, key string, id uint) (bool, map[string]any) {
+		t.Helper()
+		isErr, sc, _ := callMCPTool(t, r, "", key, rid, "delete_empty_personal_collection", map[string]any{"collection_id": id})
+		return isErr, sc
+	}
+	parentID := createCollection(120, "学期目录", 0)
+	childID := createCollection(121, "课程目录", parentID)
+	isErr, sc, _ = callMCPTool(t, r, "", verifiedKey, 122, "list_my_collections", map[string]any{"parent_id": parentID})
+	if isErr || len(sc["items"].([]any)) != 1 ||
+		sc["items"].([]any)[0].(map[string]any)["parent_id"] != float64(parentID) {
+		t.Fatalf("filtered parent-child relation missing: %v", sc)
+	}
+	isErr, sc, _ = callMCPTool(t, r, "", verifiedKey, 123, "list_my_collections", map[string]any{"parent_id": 0})
+	if isErr || len(sc["items"].([]any)) != 2 {
+		t.Fatalf("root filter should exclude child: %v", sc)
+	}
+	isErr, _, _ = callMCPTool(t, r, "", verifiedKey, 124, "move_personal_collection", map[string]any{"collection_id": parentID, "parent_id": childID})
+	if !isErr {
+		t.Fatal("parent cannot be moved into its descendant")
+	}
+	isErr, _, _ = callMCPTool(t, r, "", verifiedKey, 125, "create_personal_collection", map[string]any{"title": "非法子合集", "parent_id": newColID})
+	if !isErr {
+		t.Fatal("cannot nest under a public topic")
+	}
+	if err, _ := deleteCollection(126, verifiedKey, parentID); !err {
+		t.Fatal("cannot delete parent with a child")
+	}
+	if err, _ := deleteCollection(127, verifiedKey, personalID); !err {
+		t.Fatal("cannot delete folder with published material")
+	}
+	if err, _ := deleteCollection(128, verifiedKey, newColID); !err {
+		t.Fatal("cannot delete public topic")
+	}
+	if err, _ := deleteCollection(129, "", childID); !err {
+		t.Fatal("anonymous deletion allowed")
+	}
+	isErr, sc, _ = callMCPTool(t, r, "", verifiedKey, 130, "move_personal_collection", map[string]any{"collection_id": childID, "parent_id": 0})
+	if isErr || sc["parent_id"] != nil {
+		t.Fatalf("move child to root failed: %v", sc)
+	}
+	if err, sc := deleteCollection(131, verifiedKey, parentID); err || sc["deleted"] != true {
+		t.Fatalf("owner empty delete failed: %v", sc)
+	}
+	currentDepth := childID
+	for depth := 2; depth <= 8; depth++ {
+		currentDepth = createCollection(140+depth, fmt.Sprintf("第 %d 层目录", depth), currentDepth)
+	}
+	isErr, _, _ = callMCPTool(t, r, "", verifiedKey, 155, "create_personal_collection", map[string]any{"title": "太深", "parent_id": currentDepth})
+	if !isErr {
+		t.Fatal("expected depth limit")
+	}
+	// A pending material link must count even though publicly invisible.
+	isErr, sc, _ = callMCPTool(t, r, "", verifiedKey, 156, "presign_upload", map[string]any{
+		"category": "course", "major_id": cs.ID, "course_id": course.ID, "course_name": "数据结构", "grade": 2,
+		"title": "未确认", "file_name": "pending.pdf", "file_size": 512,
+	})
+	if isErr {
+		t.Fatalf("presign pending material: %v", sc)
+	}
+	pendingID := uint(sc["material_id"].(float64))
+	withPending := createCollection(157, "待审资料目录", 0, pendingID)
+	if err, _ := deleteCollection(158, verifiedKey, withPending); !err {
+		t.Fatal("cannot delete folder linked to a pending material")
+	}
+	isErr, sc, _ = callMCPTool(t, r, "", verifiedKey, 159, "list_my_collections", map[string]any{"parent_id": 0})
+	if isErr {
+		t.Fatalf("cannot check material links: %v", sc)
+	}
+	foundPending := false
+	for _, item := range sc["items"].([]any) {
+		col := item.(map[string]any)
+		if col["id"] == float64(withPending) && slices.Contains(col["material_ids"].([]any), any(float64(pendingID))) {
+			foundPending = true
+		}
+	}
+	if !foundPending {
+		t.Fatal("refused deletion must not remove pending link")
+	}
+	if err := db.Model(&model.Material{}).Where("id = ?", pendingID).Update("status", model.MaterialStatusHidden).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err, _ := deleteCollection(162, verifiedKey, withPending); !err {
+		t.Fatal("cannot delete folder linked to a hidden material")
+	}
+	if !db.Migrator().HasConstraint(&model.Collection{}, "Parent") ||
+		!db.Migrator().HasConstraint(&model.CollectionItem{}, "Collection") {
+		t.Fatal("missing collection-tree FKs that protect concurrent deletion")
+	}
+
 	// Admin's Agent key cannot mutate/delete someone else's material
 	adminKey := issueAgentKey(issueJWT(adminUser), "/api/auth/agent-key", http.StatusCreated)
+	if err, _ := deleteCollection(160, adminKey, currentDepth); !err {
+		t.Fatal("another user cannot delete even an empty folder")
+	}
+	isErr, _, _ = callMCPTool(t, r, "", adminKey, 161, "create_personal_collection", map[string]any{"title": "非本人目录", "parent_id": currentDepth})
+	if !isErr {
+		t.Fatal("another user cannot create a child under someone's personal folder")
+	}
+
 	isErr, sc, _ = callMCPTool(t, r, "", adminKey, 106, "add_personal_collection_items",
 		map[string]any{"collection_id": personalID, "material_ids": []uint{newMatID}})
 	if !isErr {

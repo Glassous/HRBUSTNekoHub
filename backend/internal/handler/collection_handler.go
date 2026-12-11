@@ -26,6 +26,7 @@ type collectionDTO struct {
 	ID             uint       `json:"id"`
 	UserID         uint       `json:"user_id"`
 	Scope          string     `json:"scope,omitempty"`
+	ParentID       *uint      `json:"parent_id"`
 	Title          string     `json:"title"`
 	Description    string     `json:"description"`
 	Status         string     `json:"status"`
@@ -70,9 +71,20 @@ func validateCollectionMeta(rawTitle, rawDesc string) (string, string, string) {
 func (h *CollectionHandler) ListMine(c *gin.Context) {
 	user := middleware.CurrentUser(c)
 	var cols []model.Collection
-	if err := h.db.Where("user_id = ? AND (scope = ? OR scope = '')", user.ID, model.CollectionScopePersonal).
-		Order("updated_at DESC, id DESC").
-		Find(&cols).Error; err != nil {
+	query := personalCollectionQuery(h.db, user.ID)
+	if raw, ok := c.GetQuery("parent_id"); ok {
+		parent, err := strconv.ParseUint(raw, 10, 32)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的上级合集 ID"})
+			return
+		}
+		if parent == 0 {
+			query = query.Where("parent_id IS NULL")
+		} else {
+			query = query.Where("parent_id = ?", parent)
+		}
+	}
+	if err := query.Order("updated_at DESC, id DESC").Find(&cols).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取合集列表失败"})
 		return
 	}
@@ -131,6 +143,7 @@ func (h *CollectionHandler) ListMine(c *gin.Context) {
 		dto := collectionDTO{
 			ID:           col.ID,
 			UserID:       col.UserID,
+			ParentID:     col.ParentID,
 			Title:        col.Title,
 			Description:  col.Description,
 			Status:       status,
@@ -157,6 +170,7 @@ type createCollectionReq struct {
 	Title       string `json:"title" binding:"required"`
 	Description string `json:"description"`
 	MaterialIDs []uint `json:"material_ids"`
+	ParentID    *uint  `json:"parent_id"`
 }
 
 func (h *CollectionHandler) Create(c *gin.Context) {
@@ -180,8 +194,15 @@ func (h *CollectionHandler) Create(c *gin.Context) {
 		Status:      model.CollectionStatusActive,
 	}
 
+	col.ParentID = normalizeCollectionParent(req.ParentID)
 	var attachedIDs []uint
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
+		if err := lockCollectionTree(tx, user.ID); err != nil {
+			return err
+		}
+		if err := validateCollectionParent(tx, user.ID, 0, col.ParentID, 1); err != nil {
+			return err
+		}
 		if err := tx.Create(&col).Error; err != nil {
 			return err
 		}
@@ -205,7 +226,7 @@ func (h *CollectionHandler) Create(c *gin.Context) {
 		}
 		return nil
 	}); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建合集失败"})
+		collectionTreeError(c, err, "创建合集失败")
 		return
 	}
 
@@ -216,6 +237,7 @@ func (h *CollectionHandler) Create(c *gin.Context) {
 		"item": collectionDTO{
 			ID:             col.ID,
 			UserID:         col.UserID,
+			ParentID:       col.ParentID,
 			Title:          col.Title,
 			Description:    col.Description,
 			Status:         col.Status,
@@ -311,12 +333,21 @@ func (h *CollectionHandler) Delete(c *gin.Context) {
 	}
 
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
+		if err := lockCollectionTree(tx, col.UserID); err != nil {
+			return err
+		}
+		if err := lockCollectionForDelete(tx, col.ID); err != nil {
+			return err
+		}
+		if err := ensureNoCollectionChildren(tx, col.ID); err != nil {
+			return err
+		}
 		if err := tx.Where("collection_id = ?", col.ID).Delete(&model.CollectionItem{}).Error; err != nil {
 			return err
 		}
 		return tx.Delete(&col).Error
 	}); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除合集失败"})
+		collectionTreeError(c, err, "删除合集失败")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "合集已解散（原资料文件已保留）"})
@@ -461,6 +492,9 @@ func (h *CollectionHandler) addItems(c *gin.Context, personalOnly bool) {
 	added := 0
 	skipped := 0
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
+		if err := lockCollectionForDelete(tx, col.ID); err != nil {
+			return err
+		}
 		for _, mid := range ownedIDs {
 			if existingSet[mid] {
 				skipped++
