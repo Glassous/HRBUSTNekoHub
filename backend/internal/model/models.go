@@ -283,11 +283,15 @@ type StorageBucket struct {
 	AccessKeyID     string    `gorm:"size:255;not null" json:"access_key_id"`
 	SecretAccessKey string    `gorm:"size:255;not null" json:"-"`
 	ForcePathStyle  bool      `gorm:"not null;default:false" json:"force_path_style"`
-	QuotaBytes      int64     `gorm:"not null;default:10200547328" json:"quota_bytes"`
-	UsedBytes       int64     `gorm:"not null;default:0" json:"used_bytes"`
-	Enabled         bool      `gorm:"not null;default:true" json:"enabled"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	QuotaBytes         int64      `gorm:"not null;default:10200547328" json:"quota_bytes"`
+	UsedBytes          int64      `gorm:"not null;default:0" json:"used_bytes"`
+	Enabled            bool       `gorm:"not null;default:true" json:"enabled"`
+	LastCheckAt        *time.Time `json:"last_check_at"`
+	LastCheckOK        *bool      `json:"last_check_ok"`
+	LastCheckLatencyMs *int64     `json:"last_check_latency_ms"`
+	LastCheckError     string     `gorm:"size:512;not null;default:''" json:"last_check_error"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 // Material represents a shared study resource.

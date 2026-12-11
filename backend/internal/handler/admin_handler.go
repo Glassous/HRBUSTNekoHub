@@ -1618,6 +1618,48 @@ func (h *AdminHandler) RecalculateBucket(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"used_bytes": total})
 }
 
+func (h *AdminHandler) CheckBucket(c *gin.Context) {
+	if h.s3Pool == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "存储池服务未初始化"})
+		return
+	}
+	id := strings.TrimSpace(c.Param("id"))
+	res, err := h.s3Pool.CheckBucket(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, s3util.ErrBucketNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "存储桶不存在"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "检测存储桶可用性失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item": res})
+}
+
+func (h *AdminHandler) CheckAllBuckets(c *gin.Context) {
+	if h.s3Pool == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "存储池服务未初始化"})
+		return
+	}
+	results, err := h.s3Pool.CheckAllBuckets(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "检测存储池可用性失败"})
+		return
+	}
+	available := 0
+	for _, r := range results {
+		if r.Available {
+			available++
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"items":       results,
+		"total":       len(results),
+		"available":   available,
+		"unavailable": len(results) - available,
+	})
+}
+
 type importCourseItem struct {
 	MajorCode        string         `json:"major_code"`
 	Grade            int            `json:"grade"`

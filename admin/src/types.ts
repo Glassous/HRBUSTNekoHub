@@ -172,7 +172,27 @@ export interface StorageBucket {
   quota_bytes: number
   used_bytes: number
   enabled: boolean
+  last_check_at?: string | null
+  last_check_ok?: boolean | null
+  last_check_latency_ms?: number | null
+  last_check_error?: string
   created_at: string
+}
+
+export interface BucketCheckResult {
+  bucket_id: string
+  name: string
+  available: boolean
+  latency_ms: number
+  error?: string
+  checked_at: string
+}
+
+export interface BucketCheckAllResponse {
+  items: BucketCheckResult[]
+  total: number
+  available: number
+  unavailable: number
 }
 
 export interface Paged<T> {

@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { createBucket, listBuckets, recalculateBucket, updateBucket } from '../api/admin'
+import { computed, onMounted, ref } from 'vue'
+import {
+  checkAllBuckets,
+  checkBucket,
+  createBucket,
+  listBuckets,
+  recalculateBucket,
+  updateBucket,
+} from '../api/admin'
 import {
   MBanner,
   MButton,
@@ -14,8 +21,8 @@ import {
   MTextField,
   useSnackbar,
 } from '../m3'
-import type { StorageBucket } from '../types'
-import { formatBytes } from '../utils/format'
+import type { BucketCheckResult, StorageBucket } from '../types'
+import { formatBytes, formatDateTime } from '../utils/format'
 
 const snackbar = useSnackbar()
 
@@ -23,7 +30,13 @@ const buckets = ref<StorageBucket[]>([])
 const loading = ref(true)
 const addOpen = ref(false)
 const submitting = ref(false)
+const checkingAll = ref(false)
+const checkingId = ref<string | null>(null)
 const editTarget = ref<StorageBucket | null>(null)
+
+const unavailableCount = computed(
+  () => buckets.value.filter((b) => b.last_check_ok === false).length,
+)
 
 const newBucket = ref({
   id: '',
@@ -71,6 +84,55 @@ async function recalculate(bucket: StorageBucket) {
     await load()
   } catch (error) {
     snackbar.error((error as Error).message || '统计失败')
+  }
+}
+
+function applyCheckResult(bucket: StorageBucket, result: BucketCheckResult) {
+  bucket.last_check_at = result.checked_at
+  bucket.last_check_ok = result.available
+  bucket.last_check_latency_ms = result.latency_ms
+  bucket.last_check_error = result.error || ''
+}
+
+async function runCheckOne(bucket: StorageBucket) {
+  checkingId.value = bucket.id
+  try {
+    const res = await checkBucket(bucket.id)
+    applyCheckResult(bucket, res.item)
+    if (res.item.available) {
+      snackbar.show(`${bucket.name} 可用（${res.item.latency_ms}ms）`)
+    } else {
+      snackbar.error(`${bucket.name} 不可用：${res.item.error || '连接失败'}`)
+    }
+  } catch (error) {
+    snackbar.error((error as Error).message || '检测失败')
+  } finally {
+    checkingId.value = null
+  }
+}
+
+async function runCheckAll() {
+  checkingAll.value = true
+  try {
+    const res = await checkAllBuckets()
+    const byId = new Map(res.items.map((item) => [item.bucket_id, item]))
+    for (const bucket of buckets.value) {
+      const item = byId.get(bucket.id)
+      if (item) {
+        applyCheckResult(bucket, item)
+      }
+    }
+    if (res.total === 0) {
+      snackbar.show('暂无可检测的存储桶')
+    } else if (res.unavailable === 0) {
+      snackbar.show(`全部 ${res.total} 个存储桶均可用`)
+    } else {
+      snackbar.error(`检测完成：${res.available} 个可用，${res.unavailable} 个不可用`)
+    }
+  } catch (error) {
+    snackbar.error((error as Error).message || '一键检测失败')
+  } finally {
+    checkingAll.value = false
   }
 }
 
@@ -139,8 +201,23 @@ onMounted(load)
           支持挂载多个同学的 10GB Cloudflare R2 存储桶，上传时自动选择剩余空间最充足的启用节点。
         </p>
       </div>
-      <MButton variant="filled" icon="add" @click="addOpen = true">添加存储桶</MButton>
+      <div class="flex flex-wrap items-center gap-2">
+        <MButton
+          variant="tonal"
+          icon="verified_user"
+          :loading="checkingAll"
+          :disabled="loading || buckets.length === 0"
+          @click="runCheckAll"
+        >
+          一键检测
+        </MButton>
+        <MButton variant="filled" icon="add" @click="addOpen = true">添加存储桶</MButton>
+      </div>
     </div>
+
+    <MBanner v-if="!loading && unavailableCount > 0" tone="error" icon="warning">
+      当前有 {{ unavailableCount }} 个存储桶可用性检测失败，请检查密钥、Endpoint 或网络连通性。
+    </MBanner>
 
     <div v-if="loading" class="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))]">
       <MCard v-for="index in 2" :key="index" variant="outlined">
@@ -166,6 +243,19 @@ onMounted(load)
             <div class="flex flex-wrap items-center gap-2">
               <span class="typescale-title-md text-on-surface">{{ bucket.name }}</span>
               <MTag :label="bucket.id" tone="neutral" />
+              <MTag
+                v-if="bucket.last_check_ok === true"
+                :label="`可用 · ${bucket.last_check_latency_ms ?? 0}ms`"
+                tone="success"
+                icon="check_circle"
+              />
+              <MTag
+                v-else-if="bucket.last_check_ok === false"
+                label="不可用"
+                tone="error"
+                icon="error"
+              />
+              <MTag v-else label="未检测" tone="neutral" />
             </div>
             <p class="mt-1 truncate typescale-body-sm text-on-surface-variant">
               {{ bucket.bucket }} · {{ bucket.endpoint }}
@@ -186,7 +276,29 @@ onMounted(load)
           <MProgressLinear :value="percent(bucket)" :aria-label="`${bucket.name} 容量使用`" />
         </div>
 
-        <div class="flex justify-end gap-1">
+        <div v-if="bucket.last_check_at" class="space-y-1 typescale-body-sm">
+          <p class="text-on-surface-variant">
+            上次检测 {{ formatDateTime(bucket.last_check_at) }}
+          </p>
+          <p
+            v-if="bucket.last_check_ok === false && bucket.last_check_error"
+            class="break-all text-error"
+          >
+            {{ bucket.last_check_error }}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap justify-end gap-1">
+          <MButton
+            variant="text"
+            size="s"
+            icon="verified_user"
+            :loading="checkingId === bucket.id"
+            :disabled="checkingAll"
+            @click="runCheckOne(bucket)"
+          >
+            检测
+          </MButton>
           <MButton variant="text" size="s" icon="edit" @click="openEdit(bucket)">编辑</MButton>
           <MButton variant="text" size="s" icon="refresh" @click="recalculate(bucket)">
             重新校准

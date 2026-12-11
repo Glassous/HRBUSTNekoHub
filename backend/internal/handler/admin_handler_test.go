@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hrbust-nekohub/internal/middleware"
 	"hrbust-nekohub/internal/model"
+	"hrbust-nekohub/internal/pkg/s3util"
 	"hrbust-nekohub/internal/verification"
 	"net/http"
 	"net/http/httptest"
@@ -638,5 +639,85 @@ func TestAdminUpdateMyProfileCustomCollegeMajorAndGraduated(t *testing.T) {
 	_ = json.Unmarshal(wPreset.Body.Bytes(), &resp)
 	if resp.User.College != "计算机学院" || resp.User.MajorName != "计算机科学与技术" || resp.User.Grade != 4 {
 		t.Fatalf("expected preset major after clearing custom fields, got %+v", resp.User)
+	}
+}
+
+func TestAdminHandlerCheckBuckets(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	okSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}))
+	defer okSrv.Close()
+
+	failSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer failSrv.Close()
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&model.StorageBucket{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	buckets := []model.StorageBucket{
+		{
+			ID: "r2-ok", Name: "可用桶", Endpoint: okSrv.URL, Region: "auto",
+			Bucket: "ok", AccessKeyID: "ak", SecretAccessKey: "sk", ForcePathStyle: true, Enabled: true,
+		},
+		{
+			ID: "r2-bad", Name: "异常桶", Endpoint: failSrv.URL, Region: "auto",
+			Bucket: "bad", AccessKeyID: "ak", SecretAccessKey: "sk", ForcePathStyle: true, Enabled: true,
+		},
+	}
+	for i := range buckets {
+		if err := db.Create(&buckets[i]).Error; err != nil {
+			t.Fatalf("seed bucket: %v", err)
+		}
+	}
+
+	h := NewAdminHandler(db, s3util.NewPool(db), nil)
+	r := gin.New()
+	r.POST("/buckets/check", h.CheckAllBuckets)
+	r.POST("/buckets/:id/check", h.CheckBucket)
+
+	// Single missing bucket -> 404
+	w404 := httptest.NewRecorder()
+	r.ServeHTTP(w404, httptest.NewRequest(http.MethodPost, "/buckets/missing/check", nil))
+	if w404.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for missing bucket, got %d", w404.Code)
+	}
+
+	// Single existing bucket -> 200
+	wOne := httptest.NewRecorder()
+	r.ServeHTTP(wOne, httptest.NewRequest(http.MethodPost, "/buckets/r2-ok/check", nil))
+	if wOne.Code != http.StatusOK {
+		t.Fatalf("expected 200 for single check, got %d (%s)", wOne.Code, wOne.Body.String())
+	}
+
+	// One-click check all -> 200 with summary counts
+	wAll := httptest.NewRecorder()
+	r.ServeHTTP(wAll, httptest.NewRequest(http.MethodPost, "/buckets/check", nil))
+	if wAll.Code != http.StatusOK {
+		t.Fatalf("expected 200 for check all, got %d (%s)", wAll.Code, wAll.Body.String())
+	}
+	var allResp struct {
+		Total       int                        `json:"total"`
+		Available   int                        `json:"available"`
+		Unavailable int                        `json:"unavailable"`
+		Items       []s3util.BucketCheckResult `json:"items"`
+	}
+	if err := json.Unmarshal(wAll.Body.Bytes(), &allResp); err != nil {
+		t.Fatalf("decode check all response: %v", err)
+	}
+	if allResp.Total != 2 || allResp.Available != 1 || allResp.Unavailable != 1 || len(allResp.Items) != 2 {
+		t.Fatalf("unexpected check all summary: %+v", allResp)
 	}
 }

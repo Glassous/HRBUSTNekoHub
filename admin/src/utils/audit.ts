@@ -20,6 +20,8 @@ const ACTION_LABELS: Record<string, string> = {
   'admin.bucket.create': '新增存储桶',
   'admin.bucket.update': '调整存储桶',
   'admin.bucket.recalculate': '重算存储桶用量',
+  'admin.bucket.check': '检测存储桶可用性',
+  'admin.bucket.check_all': '一键检测存储池',
   'admin.report.resolve': '处理举报',
   'admin.report.batch_resolve': '批量处理举报',
   'admin.report.appeal': '处理申诉',

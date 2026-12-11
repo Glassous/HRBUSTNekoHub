@@ -11,6 +11,8 @@ import type {
   AnnouncementLevel,
   AuditLogItem,
   BatchResult,
+  BucketCheckAllResponse,
+  BucketCheckResult,
   CourseImportItem,
   CourseShareScope,
   DashboardData,
@@ -334,6 +336,18 @@ export function updateBucket(
 
 export function recalculateBucket(id: string) {
   return apiRequest<{ used_bytes: number }>(`/api/admin/buckets/${id}/recalculate`, {
+    method: 'POST',
+  })
+}
+
+export function checkBucket(id: string) {
+  return apiRequest<{ item: BucketCheckResult }>(`/api/admin/buckets/${id}/check`, {
+    method: 'POST',
+  })
+}
+
+export function checkAllBuckets() {
+  return apiRequest<BucketCheckAllResponse>('/api/admin/buckets/check', {
     method: 'POST',
   })
 }

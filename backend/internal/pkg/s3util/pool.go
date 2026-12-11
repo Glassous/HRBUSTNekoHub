@@ -7,6 +7,8 @@ import (
 	"hrbust-nekohub/internal/model"
 	"net/http"
 	"net/url"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -213,4 +215,114 @@ func (p *Pool) AddUsedBytes(ctx context.Context, bucketID string, delta int64) e
 	return p.db.WithContext(ctx).Model(&model.StorageBucket{}).
 		Where("id = ?", bucketID).
 		Update("used_bytes", gorm.Expr("GREATEST(0, used_bytes + ?)", delta)).Error
+}
+
+// BucketCheckResult describes the outcome of an availability probe on a storage bucket.
+type BucketCheckResult struct {
+	BucketID  string    `json:"bucket_id"`
+	Name      string    `json:"name"`
+	Available bool      `json:"available"`
+	LatencyMs int64     `json:"latency_ms"`
+	Error     string    `json:"error,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
+}
+
+const bucketCheckTimeout = 10 * time.Second
+
+func truncateCheckErr(msg string, maxRunes int) string {
+	msg = strings.TrimSpace(msg)
+	runes := []rune(msg)
+	if len(runes) <= maxRunes {
+		return msg
+	}
+	return string(runes[:maxRunes-3]) + "..."
+}
+
+// CheckBucketConfig probes a bucket's endpoint and credentials using S3 HeadBucket.
+func CheckBucketConfig(ctx context.Context, b *model.StorageBucket) BucketCheckResult {
+	start := time.Now()
+	checkCtx, cancel := context.WithTimeout(ctx, bucketCheckTimeout)
+	defer cancel()
+
+	res := BucketCheckResult{
+		BucketID:  b.ID,
+		Name:      b.Name,
+		CheckedAt: time.Now().UTC(),
+	}
+
+	client, err := buildClient(checkCtx, b)
+	if err != nil {
+		res.LatencyMs = time.Since(start).Milliseconds()
+		res.Error = truncateCheckErr(err.Error(), 500)
+		return res
+	}
+
+	_, err = client.HeadBucket(checkCtx, &s3.HeadBucketInput{
+		Bucket: aws.String(b.Bucket),
+	})
+	res.LatencyMs = time.Since(start).Milliseconds()
+	if err != nil {
+		res.Error = truncateCheckErr(err.Error(), 500)
+		return res
+	}
+
+	res.Available = true
+	return res
+}
+
+func (p *Pool) saveCheckResult(ctx context.Context, res BucketCheckResult) error {
+	return p.db.WithContext(ctx).Model(&model.StorageBucket{}).
+		Where("id = ?", res.BucketID).
+		Updates(map[string]any{
+			"last_check_at":         res.CheckedAt,
+			"last_check_ok":         res.Available,
+			"last_check_latency_ms": res.LatencyMs,
+			"last_check_error":      res.Error,
+		}).Error
+}
+
+// CheckBucket probes a single bucket by ID and persists the check result.
+func (p *Pool) CheckBucket(ctx context.Context, bucketID string) (*BucketCheckResult, error) {
+	b, err := p.getBucket(ctx, bucketID)
+	if err != nil {
+		return nil, err
+	}
+	res := CheckBucketConfig(ctx, b)
+	if err := p.saveCheckResult(ctx, res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// CheckAllBuckets probes every configured bucket concurrently and persists all results.
+func (p *Pool) CheckAllBuckets(ctx context.Context) ([]BucketCheckResult, error) {
+	var buckets []model.StorageBucket
+	if err := p.db.WithContext(ctx).Order("created_at ASC").Find(&buckets).Error; err != nil {
+		return nil, err
+	}
+	if len(buckets) == 0 {
+		return []BucketCheckResult{}, nil
+	}
+
+	results := make([]BucketCheckResult, len(buckets))
+	sem := make(chan struct{}, 5)
+	var wg sync.WaitGroup
+
+	for i := range buckets {
+		wg.Add(1)
+		go func(idx int, b model.StorageBucket) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			results[idx] = CheckBucketConfig(ctx, &b)
+		}(i, buckets[i])
+	}
+	wg.Wait()
+
+	for _, res := range results {
+		if err := p.saveCheckResult(ctx, res); err != nil {
+			return nil, err
+		}
+	}
+	return results, nil
 }
