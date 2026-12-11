@@ -390,9 +390,9 @@ async function openNotificationTarget(item: NotificationItem) {
   await markNotificationRead(item)
   const extra = item.extra || {}
   if (extra.material_id) {
-    const query: Record<string, string> = { material: String(extra.material_id) }
+    const query: Record<string, string> = {}
     if (extra.comment_id) query.comment = String(extra.comment_id)
-    void router.push({ path: '/', query })
+    void router.push({ path: `/materials/${extra.material_id}`, query })
     return
   }
   if (extra.dynamic_id) {

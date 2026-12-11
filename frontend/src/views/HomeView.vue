@@ -32,7 +32,7 @@ import { useCatalogStore } from '../stores/catalog'
 import type { CollectionPublic, CommentItem, Course, Material, MaterialCategory, MaterialPage } from '../types'
 import { formatCourseShareLabel, isCourseVisibleToMajor } from '../utils/catalog'
 import { downloadMaterialDirect } from '../utils/download'
-import { canPreviewExt, formatBytes, gradeLabel } from '../utils/format'
+import { formatBytes, gradeLabel } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -463,13 +463,11 @@ function handleReport(item: Material) {
   reporting.value = item
 }
 
-function handlePreview(item: Material) {
-  if (!auth.isLoggedIn) {
-    snackbar.show('登录后即可在线预览资料')
-    router.push({ path: '/auth', query: { redirect: route.fullPath } })
-    return
-  }
-  catalog.openPreview(item)
+function openMaterialDetail(item: Material, commentId: number | null = null) {
+  router.push({
+    path: `/materials/${item.id}`,
+    query: commentId ? { comment: String(commentId) } : {},
+  })
 }
 
 async function handleToggleLike(item: Material) {
@@ -510,11 +508,11 @@ async function handleToggleFavorite(item: Material) {
 }
 
 function openComments(item: Material, commentId: number | null = null) {
-  catalog.openComments(item, commentId)
+  openMaterialDetail(item, commentId)
 }
 
 function openMaterialShare(item: Material) {
-  const url = `${window.location.origin}${window.location.pathname}#/?material=${item.id}`
+  const url = `${window.location.origin}${window.location.pathname}#/materials/${item.id}`
   shareTarget.value = {
     title: item.title,
     subtitle: `${item.major_name} · ${item.course_name}`,
@@ -527,7 +525,7 @@ function openMaterialShare(item: Material) {
 }
 
 function openCommentShare(comment: CommentItem) {
-  const url = `${window.location.origin}${window.location.pathname}#/?material=${comment.material_id}&comment=${comment.id}`
+  const url = `${window.location.origin}${window.location.pathname}#/materials/${comment.material_id}?comment=${comment.id}`
   shareTarget.value = {
     title: `来自 ${comment.user_nickname} 的评论`,
     subtitle: comment.content.slice(0, 80),
@@ -561,20 +559,12 @@ watch(
 
 async function syncDeepLinkComment() {
   const matId = parseOptionalInt(route.query.material)
-  const cmtId = parseOptionalInt(route.query.comment)
   if (!matId) return
-  let found = materials.value.find((m) => m.id === matId) ?? null
-  if (!found) {
-    try {
-      const res = await apiRequest<{ item: Material }>(`/api/materials/${matId}`)
-      found = res.item
-    } catch {
-      return
-    }
-  }
-  if (found) {
-    openComments(found, cmtId)
-  }
+  const cmtId = parseOptionalInt(route.query.comment)
+  await router.replace({
+    path: `/materials/${matId}`,
+    query: cmtId ? { comment: String(cmtId) } : {},
+  })
 }
 
 watch(
@@ -993,9 +983,13 @@ onUnmounted(() => {
               tone="primary"
             />
           </div>
-          <h2 class="min-w-0 flex-1 line-clamp-2 typescale-title-md text-on-surface">
+          <button
+            type="button"
+            class="min-w-0 flex-1 cursor-pointer text-left line-clamp-2 typescale-title-md text-on-surface transition-colors hover:text-primary"
+            @click="openMaterialDetail(item)"
+          >
             {{ item.title }}
-          </h2>
+          </button>
         </div>
         <p
           v-if="item.is_outdated && item.outdated_reason"
@@ -1260,13 +1254,12 @@ onUnmounted(() => {
 
           <div class="flex items-center justify-end gap-1.5">
             <MButton
-              v-if="canPreviewExt(item.file_ext)"
               variant="tonal"
               size="s"
               icon="visibility"
-              @click="handlePreview(item)"
+              @click="openMaterialDetail(item)"
             >
-              预览
+              查看详情
             </MButton>
             <MButton
               variant="filled"

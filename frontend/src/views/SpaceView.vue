@@ -164,7 +164,7 @@ const dynamicShareUrl = computed(() =>
 const sharingTarget = ref<{ courseName: string; courseId?: number; majorId: number } | null>(null)
 
 function openPreview(item: Material) {
-  catalog.openPreview(item)
+  router.push(`/materials/${item.id}`)
 }
 
 function openCourseSharing(item: Material) {
@@ -1148,7 +1148,7 @@ onMounted(() => {
             <ul v-if="activeFolderFiles.length" class="mt-2 space-y-1">
               <li v-for="file in activeFolderFiles" :key="file.id">
                 <MButton v-if="file.status === 'active'" variant="text" size="xs"
-                  @click="router.push({ path: '/', query: { material: String(file.id) } })">{{ file.title }}</MButton>
+                  @click="router.push(`/materials/${file.id}`)">{{ file.title }}</MButton>
                 <span v-else class="typescale-body-sm text-on-surface-variant">{{ file.title }} · 尚未公开</span>
               </li>
             </ul>
@@ -1334,7 +1334,7 @@ onMounted(() => {
                       variant="text"
                       size="xs"
                       icon="open_in_new"
-                      @click="router.push({ path: '/', query: { material: String(item.id) } })"
+                      @click="router.push(`/materials/${item.id}`)"
                     >
                       详情
                     </MButton>
@@ -1408,7 +1408,7 @@ onMounted(() => {
                     variant="tonal"
                     size="xs"
                     icon="open_in_new"
-                    @click="router.push({ path: '/', query: { material: String(cmt.material_id), comment: String(cmt.id) } })"
+                    @click="router.push({ path: `/materials/${cmt.material_id}`, query: { comment: String(cmt.id) } })"
                   >
                     跳转定位
                   </MButton>
@@ -1466,7 +1466,7 @@ onMounted(() => {
                     variant="text"
                     size="xs"
                     icon="open_in_new"
-                    @click="router.push({ path: '/', query: { material: String(item.id) } })"
+                    @click="router.push(`/materials/${item.id}`)"
                   >
                     查看评论
                   </MButton>

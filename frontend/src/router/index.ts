@@ -38,6 +38,12 @@ const router = createRouter({
       meta: { title: '动态详情' },
     },
     {
+      path: '/materials/:id(\\d+)',
+      name: 'material-detail',
+      component: () => import('../views/MaterialDetailView.vue'),
+      meta: { title: '文件详情' },
+    },
+    {
       path: '/links',
       name: 'links',
       component: () => import('../views/LinksView.vue'),

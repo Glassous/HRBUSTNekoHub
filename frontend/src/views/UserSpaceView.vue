@@ -557,12 +557,7 @@ async function handleDownload(item: Material) {
 }
 
 function handlePreview(item: Material) {
-  if (!auth.isLoggedIn) {
-    snackbar.show('请先登录后再预览资料')
-    router.push({ path: '/auth', query: { redirect: route.fullPath } })
-    return
-  }
-  catalog.openPreview(item)
+  router.push(`/materials/${item.id}`)
 }
 
 function viewCollectionInUploads(col: CollectionSummary) {
@@ -956,7 +951,7 @@ onUnmounted(() => {
                     variant="text"
                     size="xs"
                     icon="open_in_new"
-                    @click="router.push({ path: '/', query: { material: String(item.id) } })"
+                    @click="router.push(`/materials/${item.id}`)"
                   >
                     详情
                   </MButton>
@@ -1180,7 +1175,7 @@ onUnmounted(() => {
                       variant="text"
                       size="xs"
                       icon="open_in_new"
-                      @click="router.push({ path: '/', query: { material: String(item.id) } })"
+                      @click="router.push(`/materials/${item.id}`)"
                     >
                       查看评论
                     </MButton>
@@ -1230,7 +1225,7 @@ onUnmounted(() => {
                     variant="tonal"
                     size="xs"
                     icon="open_in_new"
-                    @click="router.push({ path: '/', query: { material: String(cmt.material_id), comment: String(cmt.id) } })"
+                    @click="router.push({ path: `/materials/${cmt.material_id}`, query: { comment: String(cmt.id) } })"
                   >
                     跳转定位
                   </MButton>
@@ -1307,7 +1302,7 @@ onUnmounted(() => {
                       variant="text"
                       size="xs"
                       icon="open_in_new"
-                      @click="router.push({ path: '/', query: { material: String(item.id) } })"
+                      @click="router.push(`/materials/${item.id}`)"
                     >
                       查看评论
                     </MButton>
@@ -1357,7 +1352,7 @@ onUnmounted(() => {
                     variant="tonal"
                     size="xs"
                     icon="open_in_new"
-                    @click="router.push({ path: '/', query: { material: String(cmt.material_id), comment: String(cmt.id) } })"
+                    @click="router.push({ path: `/materials/${cmt.material_id}`, query: { comment: String(cmt.id) } })"
                   >
                     跳转定位
                   </MButton>

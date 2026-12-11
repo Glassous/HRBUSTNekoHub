@@ -74,6 +74,7 @@ const isDynamicsList = computed(() => route.name === 'dynamics')
 const isDynamicDetail = computed(() => route.name === 'dynamics-detail')
 const isDynamics = computed(() => isDynamicsList.value || isDynamicDetail.value)
 const isDynamicPublish = computed(() => route.name === 'dynamics-new')
+const isMaterialDetail = computed(() => route.name === 'material-detail')
 const isLinks = computed(() => route.name === 'links')
 const hasTopbarCenter = computed(
   () => (showSidebar.value && !isPreview.value) || isDynamics.value || isLinks.value || isMessages.value,
@@ -171,7 +172,7 @@ const isPreview = computed(() => Boolean(catalog.previewMaterial))
  * 即只有网页自己没提供返回控件时（首页、登录页、404）才交给原生按钮兜底。
  */
 const showAndroidShellBack = computed(
-  () => !(isProfile.value || isSpace.value || isUserSpace.value || isMessages.value || isDynamics.value || isDynamicPublish.value || isPreview.value),
+  () => !(isProfile.value || isSpace.value || isUserSpace.value || isMessages.value || isDynamics.value || isDynamicPublish.value || isMaterialDetail.value || isPreview.value),
 )
 const previewTitle = computed(() => catalog.previewMaterial?.file_name || '文件预览')
 const previewExtLabel = computed(() =>
@@ -184,7 +185,7 @@ const previewShareOpen = ref(false)
 const previewReportingOpen = ref(false)
 const previewShareUrl = computed(() =>
   catalog.previewMaterial
-    ? `${window.location.origin}${window.location.pathname}#/?material=${catalog.previewMaterial.id}`
+    ? `${window.location.origin}${window.location.pathname}#/materials/${catalog.previewMaterial.id}`
     : '',
 )
 
@@ -500,7 +501,7 @@ function handleBackFromHeader() {
     }
     return
   }
-  if (isUserSpace.value && window.history.state?.back) {
+  if ((isUserSpace.value || isMaterialDetail.value) && window.history.state?.back) {
     router.back()
     return
   }
@@ -1000,12 +1001,12 @@ onUnmounted(() => {
         <template #leading>
           <Transition name="topbar-swap" mode="out-in">
             <!-- 设置 / 个人空间 / 他人主页 / 消息中心 / 文件预览顶栏左侧：返回按钮 + 页面标题 -->
-            <div v-if="isProfile || isSpace || isUserSpace || isMessages || isDynamics || isDynamicPublish || isLinks || isPreview" key="subpage-or-preview" class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <div v-if="isProfile || isSpace || isUserSpace || isMessages || isDynamics || isDynamicPublish || isLinks || isMaterialDetail || isPreview" key="subpage-or-preview" class="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <span class="sm:hidden">
                 <MIconButton
                   icon="arrow_back"
                   size="s"
-                  :aria-label="isPreview || isUserSpace || isProfileSection || isDynamicPublish ? '返回' : '返回资料目录'"
+                  :aria-label="isPreview || isUserSpace || isProfileSection || isDynamicPublish || isMaterialDetail ? '返回' : '返回资料目录'"
                   @click="handleBackFromHeader"
                 />
               </span>
@@ -1016,7 +1017,7 @@ onUnmounted(() => {
                   icon="arrow_back"
                   @click="handleBackFromHeader"
                 >
-                  {{ isDynamicPublish || isDynamicDetail ? '返回校园动态' : isPreview || isUserSpace ? '返回' : '返回资料目录' }}
+                  {{ isDynamicPublish || isDynamicDetail ? '返回校园动态' : isPreview || isUserSpace || isMaterialDetail ? '返回' : '返回资料目录' }}
                 </MButton>
               </span>
               <h1 class="truncate typescale-title-md font-medium text-on-surface sm:typescale-title-lg">
@@ -1030,6 +1031,7 @@ onUnmounted(() => {
                 </template>
                 <template v-else-if="isDynamics">校园动态</template>
                 <template v-else-if="isLinks">猫咖严选</template>
+                <template v-else-if="isMaterialDetail">文件详情</template>
                 <template v-else-if="isUserSpace">
                   {{ catalog.viewingSpace ? `${catalog.viewingSpace.nickname} 的空间` : '用户空间' }}
                 </template>
@@ -1627,7 +1629,7 @@ onUnmounted(() => {
             </div>
 
             <!-- 设置、他人主页、消息中心、动态页或猫咖严选隐藏顶部上传按钮 -->
-            <div v-else-if="!isProfile && !isUserSpace && !isMessages && !isDynamics && !isDynamicPublish && !isLinks" key="upload-action" class="flex items-center">
+            <div v-else-if="!isProfile && !isUserSpace && !isMessages && !isDynamics && !isDynamicPublish && !isLinks && !isMaterialDetail" key="upload-action" class="flex items-center">
               <span class="hidden sm:inline-flex">
                 <MButton
                   variant="filled"

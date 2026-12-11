@@ -59,7 +59,7 @@ function openAuthorProfile() {
 
 function openMaterialDetail() {
   if (!props.post.material || !props.post.material.available) return
-  router.push({ path: '/', query: { material: String(props.post.material.id) } })
+  router.push(`/materials/${props.post.material.id}`)
 }
 
 async function handleToggleLike() {
