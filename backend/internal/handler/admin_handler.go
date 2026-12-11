@@ -1626,9 +1626,15 @@ func (h *AdminHandler) CreateBucket(c *gin.Context) {
 }
 
 type updateBucketReq struct {
-	Enabled    *bool  `json:"enabled"`
-	QuotaBytes *int64 `json:"quota_bytes"`
-	Name       string `json:"name"`
+	Enabled         *bool   `json:"enabled"`
+	QuotaBytes      *int64  `json:"quota_bytes"`
+	Name            *string `json:"name"`
+	Endpoint        *string `json:"endpoint"`
+	Region          *string `json:"region"`
+	Bucket          *string `json:"bucket"`
+	AccessKeyID     *string `json:"access_key_id"`
+	SecretAccessKey *string `json:"secret_access_key"`
+	ForcePathStyle  *bool   `json:"force_path_style"`
 }
 
 func (h *AdminHandler) UpdateBucket(c *gin.Context) {
@@ -1639,19 +1645,83 @@ func (h *AdminHandler) UpdateBucket(c *gin.Context) {
 		return
 	}
 	updates := map[string]any{}
+	connectionChanged := false
+
 	if req.Enabled != nil {
 		updates["enabled"] = *req.Enabled
 	}
-	if req.QuotaBytes != nil && *req.QuotaBytes > 0 {
+	if req.QuotaBytes != nil {
+		if *req.QuotaBytes <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "配额必须大于 0"})
+			return
+		}
 		updates["quota_bytes"] = *req.QuotaBytes
 	}
-	if strings.TrimSpace(req.Name) != "" {
-		updates["name"] = strings.TrimSpace(req.Name)
+	if req.Name != nil {
+		v := strings.TrimSpace(*req.Name)
+		if v == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "备注名称不能为空"})
+			return
+		}
+		updates["name"] = v
 	}
+	if req.Endpoint != nil {
+		v := strings.TrimSpace(*req.Endpoint)
+		if v == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Endpoint 不能为空"})
+			return
+		}
+		updates["endpoint"] = v
+		connectionChanged = true
+	}
+	if req.Region != nil {
+		v := strings.TrimSpace(*req.Region)
+		if v == "" {
+			v = "auto"
+		}
+		updates["region"] = v
+		connectionChanged = true
+	}
+	if req.Bucket != nil {
+		v := strings.TrimSpace(*req.Bucket)
+		if v == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Bucket 名称不能为空"})
+			return
+		}
+		updates["bucket"] = v
+		connectionChanged = true
+	}
+	if req.AccessKeyID != nil {
+		v := strings.TrimSpace(*req.AccessKeyID)
+		if v == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Access Key ID 不能为空"})
+			return
+		}
+		updates["access_key_id"] = v
+		connectionChanged = true
+	}
+	if req.SecretAccessKey != nil {
+		if v := strings.TrimSpace(*req.SecretAccessKey); v != "" {
+			updates["secret_access_key"] = v
+			connectionChanged = true
+		}
+	}
+	if req.ForcePathStyle != nil {
+		updates["force_path_style"] = *req.ForcePathStyle
+		connectionChanged = true
+	}
+
 	if len(updates) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "没有需要更新的字段"})
 		return
 	}
+	if connectionChanged {
+		updates["last_check_at"] = nil
+		updates["last_check_ok"] = nil
+		updates["last_check_latency_ms"] = nil
+		updates["last_check_error"] = ""
+	}
+
 	res := h.db.Model(&model.StorageBucket{}).Where("id = ?", id).Updates(updates)
 	if res.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新存储桶失败"})
@@ -1661,7 +1731,55 @@ func (h *AdminHandler) UpdateBucket(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "存储桶不存在"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "已更新存储桶配置"})
+	var updated model.StorageBucket
+	if err := h.db.Where("id = ?", id).First(&updated).Error; err != nil {
+		c.JSON(http.StatusOK, gin.H{"message": "已更新存储桶配置"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "已更新存储桶配置", "item": updated})
+}
+
+func (h *AdminHandler) DeleteBucket(c *gin.Context) {
+	id := strings.TrimSpace(c.Param("id"))
+	var target model.StorageBucket
+	if err := h.db.Where("id = ?", id).First(&target).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "存储桶不存在"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询存储桶失败"})
+		return
+	}
+
+	var matCount int64
+	if err := h.db.Model(&model.Material{}).
+		Where("bucket_id = ? AND status IN ?", id, []string{model.MaterialStatusPending, model.MaterialStatusActive, model.MaterialStatusHidden}).
+		Count(&matCount).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "检查存储桶关联资料失败"})
+		return
+	}
+	if matCount > 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "该存储桶下仍有资料文件，无法删除，请先停用"})
+		return
+	}
+
+	var avatarCount int64
+	if err := h.db.Model(&model.User{}).
+		Where("avatar_bucket_id = ?", id).
+		Count(&avatarCount).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "检查存储桶关联头像失败"})
+		return
+	}
+	if avatarCount > 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "该存储桶下仍有用户头像文件，无法删除，请先停用"})
+		return
+	}
+
+	if err := h.db.Delete(&model.StorageBucket{}, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除存储桶失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "已删除存储桶"})
 }
 
 func (h *AdminHandler) RecalculateBucket(c *gin.Context) {

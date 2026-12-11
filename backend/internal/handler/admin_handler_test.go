@@ -843,3 +843,89 @@ func TestAdminHandlerSetUserContributor(t *testing.T) {
 		t.Fatalf("expected verified badge after unsetting contributor, got %+v", setResp.User)
 	}
 }
+
+func TestAdminHandlerUpdateAndDeleteBucket(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&model.StorageBucket{}, &model.Material{}, &model.User{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	now := time.Now()
+	ok := true
+	latency := int64(42)
+	b1 := model.StorageBucket{
+		ID: "r2-edit", Name: "旧名称", Endpoint: "https://old.r2.cloudflarestorage.com",
+		Region: "auto", Bucket: "old-bucket", AccessKeyID: "old-ak", SecretAccessKey: "old-sk",
+		ForcePathStyle: false, QuotaBytes: 1000, Enabled: true,
+		LastCheckAt: &now, LastCheckOK: &ok, LastCheckLatencyMs: &latency,
+	}
+	b2 := model.StorageBucket{
+		ID: "r2-busy", Name: "占用桶", Endpoint: "https://busy.r2.cloudflarestorage.com",
+		Region: "auto", Bucket: "busy-bucket", AccessKeyID: "ak", SecretAccessKey: "sk",
+		QuotaBytes: 1000, Enabled: true,
+	}
+	if err := db.Create(&b1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&b2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.Material{
+		Title: "占用资料", FileName: "a.pdf", FileSize: 100, FileExt: "pdf",
+		BucketID: "r2-busy", StorageKey: "k1", Status: model.MaterialStatusActive,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewAdminHandler(db, nil, nil)
+	r := gin.New()
+	r.PATCH("/buckets/:id", h.UpdateBucket)
+	r.DELETE("/buckets/:id", h.DeleteBucket)
+
+	// Full edit with blank secret keeps existing secret and resets check state.
+	body := `{"name":"新名称","endpoint":"https://new.r2.cloudflarestorage.com","region":"weur","bucket":"new-bucket","access_key_id":"new-ak","secret_access_key":"","force_path_style":true,"quota_bytes":2048,"enabled":false}`
+	wEdit := httptest.NewRecorder()
+	reqEdit := httptest.NewRequest(http.MethodPatch, "/buckets/r2-edit", bytes.NewBufferString(body))
+	reqEdit.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wEdit, reqEdit)
+	if wEdit.Code != http.StatusOK {
+		t.Fatalf("expected 200 updating bucket, got %d (%s)", wEdit.Code, wEdit.Body.String())
+	}
+
+	var updated model.StorageBucket
+	if err := db.First(&updated, "id = ?", "r2-edit").Error; err != nil {
+		t.Fatal(err)
+	}
+	if updated.Name != "新名称" || updated.Endpoint != "https://new.r2.cloudflarestorage.com" ||
+		updated.Region != "weur" || updated.Bucket != "new-bucket" ||
+		updated.AccessKeyID != "new-ak" || updated.SecretAccessKey != "old-sk" ||
+		!updated.ForcePathStyle || updated.QuotaBytes != 2048 || updated.Enabled ||
+		updated.LastCheckAt != nil || updated.LastCheckOK != nil {
+		t.Fatalf("unexpected updated bucket: %+v", updated)
+	}
+
+	// Delete busy bucket -> 409 Conflict
+	wDelBusy := httptest.NewRecorder()
+	r.ServeHTTP(wDelBusy, httptest.NewRequest(http.MethodDelete, "/buckets/r2-busy", nil))
+	if wDelBusy.Code != http.StatusConflict {
+		t.Fatalf("expected 409 deleting busy bucket, got %d (%s)", wDelBusy.Code, wDelBusy.Body.String())
+	}
+
+	// Delete unused bucket -> 200 OK
+	wDelOK := httptest.NewRecorder()
+	r.ServeHTTP(wDelOK, httptest.NewRequest(http.MethodDelete, "/buckets/r2-edit", nil))
+	if wDelOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 deleting unused bucket, got %d (%s)", wDelOK.Code, wDelOK.Body.String())
+	}
+
+	// Delete missing bucket -> 404 Not Found
+	wDel404 := httptest.NewRecorder()
+	r.ServeHTTP(wDel404, httptest.NewRequest(http.MethodDelete, "/buckets/r2-edit", nil))
+	if wDel404.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 deleting missing bucket, got %d", wDel404.Code)
+	}
+}

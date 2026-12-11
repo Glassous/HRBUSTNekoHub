@@ -336,6 +336,7 @@ func New(db *gorm.DB, cfg *config.Config, m *mailer.Mailer, pool *s3util.Pool, l
 				admin.POST("/buckets", adminH.CreateBucket)
 				admin.POST("/buckets/check", adminH.CheckAllBuckets)
 				admin.PATCH("/buckets/:id", adminH.UpdateBucket)
+				admin.DELETE("/buckets/:id", adminH.DeleteBucket)
 				admin.POST("/buckets/:id/recalculate", adminH.RecalculateBucket)
 				admin.POST("/buckets/:id/check", adminH.CheckBucket)
 				admin.GET("/courses", adminH.ListCourses)

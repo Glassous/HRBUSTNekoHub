@@ -2,9 +2,11 @@ package s3util
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"hrbust-nekohub/internal/model"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -12,9 +14,11 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
 	"gorm.io/gorm"
 )
 
@@ -238,6 +242,73 @@ func truncateCheckErr(msg string, maxRunes int) string {
 	return string(runes[:maxRunes-3]) + "..."
 }
 
+func validateBucketConfig(b *model.StorageBucket) string {
+	ep := strings.TrimSpace(b.Endpoint)
+	if ep == "" {
+		return "Endpoint 为空，请填写如 https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
+	}
+	u, err := url.Parse(ep)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Sprintf("Endpoint 格式无效（%q），需包含 http:// 或 https:// 及有效域名", ep)
+	}
+	if p := strings.TrimSpace(u.Path); p != "" && p != "/" {
+		return fmt.Sprintf("Endpoint 不应包含路径（%q），请去掉末尾的 %s", ep, p)
+	}
+	if strings.TrimSpace(b.Bucket) == "" {
+		return "Bucket 名称为空"
+	}
+	if strings.TrimSpace(b.AccessKeyID) == "" || strings.TrimSpace(b.SecretAccessKey) == "" {
+		return "Access Key ID 或 Secret Access Key 为空"
+	}
+	return ""
+}
+
+func formatBucketCheckError(b *model.StorageBucket, err error) string {
+	region := strings.TrimSpace(b.Region)
+	if region == "" {
+		region = "auto"
+	}
+	ctxInfo := fmt.Sprintf("配置[bucket=%s, region=%s, path_style=%v, endpoint=%s]", b.Bucket, region, b.ForcePathStyle, b.Endpoint)
+
+	var hint string
+	var respErr *awshttp.ResponseError
+	var apiErr smithy.APIError
+	var dnsErr *net.DNSError
+	var certErr x509.CertificateInvalidError
+	var unknownAuthErr x509.UnknownAuthorityError
+
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		hint = fmt.Sprintf("连接或响应超时（>%s）：请检查服务器到 Endpoint 的网络连通性与防火墙", bucketCheckTimeout)
+	case errors.As(err, &respErr):
+		status := respErr.HTTPStatusCode()
+		code := ""
+		if errors.As(err, &apiErr) {
+			code = apiErr.ErrorCode()
+		}
+		switch status {
+		case http.StatusForbidden:
+			hint = "HTTP 403 拒绝访问：常见原因 (1) R2 Token 权限不足或未授权该 Bucket（需 Object Read & Write）；(2) Endpoint 的 Account ID 与密钥不匹配，或误填了公开域名（.r2.dev）；(3) Access/Secret Key 有误或触发了 Token IP 白名单"
+		case http.StatusNotFound:
+			hint = fmt.Sprintf("HTTP 404 存储桶不存在：请检查 Bucket 名称「%s」是否拼写正确，或 Endpoint 是否指向正确的账号", b.Bucket)
+		case http.StatusBadRequest, http.StatusUnauthorized:
+			hint = fmt.Sprintf("HTTP %d 凭据或签名错误（%s）：请核对 Access Key ID、Secret Access Key、Region（R2 请填 auto）及服务器系统时间", status, code)
+		case http.StatusMovedPermanently, http.StatusTemporaryRedirect:
+			hint = fmt.Sprintf("HTTP %d 区域重定向：请检查 Region 设置是否与存储桶一致，或尝试切换 Path Style", status)
+		default:
+			hint = fmt.Sprintf("HTTP %d 异常（%s）", status, code)
+		}
+	case errors.As(err, &dnsErr):
+		hint = fmt.Sprintf("DNS 解析失败（%s）：请检查 Endpoint 域名是否拼写正确", dnsErr.Name)
+	case errors.As(err, &certErr) || errors.As(err, &unknownAuthErr):
+		hint = "TLS/SSL 证书校验失败：请检查 Endpoint 的 HTTPS 证书是否有效"
+	default:
+		hint = "连接存储节点失败"
+	}
+
+	return truncateCheckErr(fmt.Sprintf("%s | %s | 原始错误: %s", hint, ctxInfo, err.Error()), 900)
+}
+
 // CheckBucketConfig probes a bucket's endpoint and credentials using S3 HeadBucket.
 func CheckBucketConfig(ctx context.Context, b *model.StorageBucket) BucketCheckResult {
 	start := time.Now()
@@ -250,10 +321,16 @@ func CheckBucketConfig(ctx context.Context, b *model.StorageBucket) BucketCheckR
 		CheckedAt: time.Now().UTC(),
 	}
 
+	if invalidMsg := validateBucketConfig(b); invalidMsg != "" {
+		res.LatencyMs = time.Since(start).Milliseconds()
+		res.Error = invalidMsg
+		return res
+	}
+
 	client, err := buildClient(checkCtx, b)
 	if err != nil {
 		res.LatencyMs = time.Since(start).Milliseconds()
-		res.Error = truncateCheckErr(err.Error(), 500)
+		res.Error = formatBucketCheckError(b, err)
 		return res
 	}
 
@@ -262,7 +339,7 @@ func CheckBucketConfig(ctx context.Context, b *model.StorageBucket) BucketCheckR
 	})
 	res.LatencyMs = time.Since(start).Milliseconds()
 	if err != nil {
-		res.Error = truncateCheckErr(err.Error(), 500)
+		res.Error = formatBucketCheckError(b, err)
 		return res
 	}
 

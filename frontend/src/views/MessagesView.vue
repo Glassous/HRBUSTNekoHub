@@ -415,6 +415,7 @@ function notificationIcon(item: NotificationItem): IconName {
       return 'bookmark'
     case 'material_featured':
     case 'user_featured_author':
+    case 'user_contributor':
       return 'workspace_premium'
     case 'material_commented':
     case 'comment_replied':

@@ -4,6 +4,7 @@ import {
   checkAllBuckets,
   checkBucket,
   createBucket,
+  deleteBucket,
   listBuckets,
   recalculateBucket,
   updateBucket,
@@ -33,6 +34,8 @@ const submitting = ref(false)
 const checkingAll = ref(false)
 const checkingId = ref<string | null>(null)
 const editTarget = ref<StorageBucket | null>(null)
+const deleteTarget = ref<StorageBucket | null>(null)
+const deleting = ref(false)
 
 const unavailableCount = computed(
   () => buckets.value.filter((b) => b.last_check_ok === false).length,
@@ -46,10 +49,21 @@ const newBucket = ref({
   bucket: '',
   access_key_id: '',
   secret_access_key: '',
+  force_path_style: false,
   quota_gb: 9.5,
 })
 
-const editForm = ref({ name: '', quota_gb: 9.5 })
+const editForm = ref({
+  name: '',
+  endpoint: '',
+  region: 'auto',
+  bucket: '',
+  access_key_id: '',
+  secret_access_key: '',
+  force_path_style: false,
+  enabled: true,
+  quota_gb: 9.5,
+})
 
 function percent(bucket: StorageBucket) {
   return Math.min(100, Math.round((bucket.used_bytes / Math.max(1, bucket.quota_bytes)) * 100))
@@ -140,6 +154,13 @@ function openEdit(bucket: StorageBucket) {
   editTarget.value = bucket
   editForm.value = {
     name: bucket.name,
+    endpoint: bucket.endpoint,
+    region: bucket.region || 'auto',
+    bucket: bucket.bucket,
+    access_key_id: bucket.access_key_id,
+    secret_access_key: '',
+    force_path_style: Boolean(bucket.force_path_style),
+    enabled: Boolean(bucket.enabled),
     quota_gb: Number((bucket.quota_bytes / 1024 ** 3).toFixed(2)),
   }
 }
@@ -150,6 +171,13 @@ async function submitEdit() {
   try {
     await updateBucket(editTarget.value.id, {
       name: editForm.value.name.trim(),
+      endpoint: editForm.value.endpoint.trim(),
+      region: editForm.value.region.trim() || 'auto',
+      bucket: editForm.value.bucket.trim(),
+      access_key_id: editForm.value.access_key_id.trim(),
+      secret_access_key: editForm.value.secret_access_key.trim() || undefined,
+      force_path_style: editForm.value.force_path_style,
+      enabled: editForm.value.enabled,
       quota_bytes: Math.round(editForm.value.quota_gb * 1024 ** 3),
     })
     snackbar.show('已更新存储桶配置')
@@ -159,6 +187,21 @@ async function submitEdit() {
     snackbar.error((error as Error).message || '更新失败')
   } finally {
     submitting.value = false
+  }
+}
+
+async function confirmDelete() {
+  if (!deleteTarget.value) return
+  deleting.value = true
+  try {
+    await deleteBucket(deleteTarget.value.id)
+    snackbar.show(`已删除存储桶 ${deleteTarget.value.name}`)
+    deleteTarget.value = null
+    await load()
+  } catch (error) {
+    snackbar.error((error as Error).message || '删除失败')
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -179,6 +222,7 @@ async function submitAdd() {
       bucket: '',
       access_key_id: '',
       secret_access_key: '',
+      force_path_style: false,
       quota_gb: 9.5,
     }
     await load()
@@ -276,16 +320,16 @@ onMounted(load)
           <MProgressLinear :value="percent(bucket)" :aria-label="`${bucket.name} 容量使用`" />
         </div>
 
-        <div v-if="bucket.last_check_at" class="space-y-1 typescale-body-sm">
+        <div v-if="bucket.last_check_at" class="space-y-1.5 typescale-body-sm">
           <p class="text-on-surface-variant">
             上次检测 {{ formatDateTime(bucket.last_check_at) }}
           </p>
-          <p
+          <div
             v-if="bucket.last_check_ok === false && bucket.last_check_error"
-            class="break-all text-error"
+            class="rounded-md bg-error-container/60 p-2.5 text-xs leading-relaxed break-all text-on-error-container"
           >
             {{ bucket.last_check_error }}
-          </p>
+          </div>
         </div>
 
         <div class="flex flex-wrap justify-end gap-1">
@@ -302,6 +346,15 @@ onMounted(load)
           <MButton variant="text" size="s" icon="edit" @click="openEdit(bucket)">编辑</MButton>
           <MButton variant="text" size="s" icon="refresh" @click="recalculate(bucket)">
             重新校准
+          </MButton>
+          <MButton
+            variant="text"
+            size="s"
+            tone="error"
+            icon="delete"
+            @click="deleteTarget = bucket"
+          >
+            删除
           </MButton>
         </div>
       </MCard>
@@ -321,12 +374,10 @@ onMounted(load)
           />
           <MTextField v-model="newBucket.bucket" label="Bucket 名称" required />
         </div>
-        <MTextField
-          v-model="newBucket.endpoint"
-          label="Endpoint"
-          required
-          placeholder="https://<ACC>.r2.cloudflarestorage.com"
-        />
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <MTextField v-model="newBucket.endpoint" label="Endpoint" required placeholder="https://<ACC>.r2.cloudflarestorage.com" />
+          <MTextField v-model="newBucket.region" label="Region" placeholder="auto" />
+        </div>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <MTextField v-model="newBucket.access_key_id" label="Access Key ID" required />
           <MTextField
@@ -336,6 +387,10 @@ onMounted(load)
             required
           />
         </div>
+        <MSwitch
+          v-model="newBucket.force_path_style"
+          label="启用 Path Style（自建 MinIO / 兼容存储可开启，R2 通常关闭）"
+        />
         <MBanner tone="neutral" icon="lock">
           密钥只会保存在服务端，前端不会回显 Secret Access Key。
         </MBanner>
@@ -351,19 +406,79 @@ onMounted(load)
 
     <MDialog
       :open="!!editTarget"
+      size="lg"
       title="编辑存储桶"
       icon="edit"
       @update:open="editTarget = null"
     >
       <form id="edit-bucket-form" class="space-y-4" @submit.prevent="submitEdit">
-        <MTextField v-model="editForm.name" label="备注名称" required />
-        <MTextField v-model.number="editForm.quota_gb" label="配额（GB）" type="number" required />
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <MTextField
+            :model-value="editTarget?.id || ''"
+            label="唯一 ID"
+            disabled
+            supporting-text="已被资料记录引用，创建后不可修改"
+          />
+          <MTextField v-model="editForm.name" label="备注名称" required />
+          <MTextField
+            v-model.number="editForm.quota_gb"
+            label="配额（GB）"
+            type="number"
+            step="any"
+            required
+          />
+          <MTextField v-model="editForm.bucket" label="Bucket 名称" required />
+          <MTextField
+            v-model="editForm.endpoint"
+            label="Endpoint"
+            required
+            placeholder="https://<ACC>.r2.cloudflarestorage.com"
+          />
+          <MTextField v-model="editForm.region" label="Region" placeholder="auto" />
+          <MTextField v-model="editForm.access_key_id" label="Access Key ID" required />
+          <MTextField
+            v-model="editForm.secret_access_key"
+            label="Secret Access Key"
+            type="password"
+            placeholder="留空则保持原密钥不变"
+          />
+        </div>
+        <div class="flex flex-wrap gap-6">
+          <MSwitch v-model="editForm.enabled" label="启用该存储桶" />
+          <MSwitch v-model="editForm.force_path_style" label="启用 Path Style" />
+        </div>
+        <MBanner tone="neutral" icon="lock">
+          修改连接信息或密钥后，上次可用性检测状态会自动重置，保存后可点击「检测」重新验证。
+        </MBanner>
       </form>
 
       <template #actions>
         <MButton variant="text" @click="editTarget = null">取消</MButton>
         <MButton type="submit" form="edit-bucket-form" variant="filled" :loading="submitting">
           保存
+        </MButton>
+      </template>
+    </MDialog>
+
+    <MDialog
+      :open="!!deleteTarget"
+      title="删除存储桶"
+      icon="delete"
+      @update:open="deleteTarget = null"
+    >
+      <div v-if="deleteTarget" class="space-y-3">
+        <p>
+          确认从存储池移除 <strong>{{ deleteTarget.name }}</strong>（<code>{{ deleteTarget.id }}</code>）吗？
+        </p>
+        <MBanner tone="warning" icon="warning">
+          仅当该存储桶下没有未删除的资料或用户头像时才允许删除；若仍有文件，请先停用该存储桶。
+        </MBanner>
+      </div>
+
+      <template #actions>
+        <MButton variant="text" @click="deleteTarget = null">取消</MButton>
+        <MButton variant="filled" tone="error" :loading="deleting" @click="confirmDelete">
+          确认删除
         </MButton>
       </template>
     </MDialog>

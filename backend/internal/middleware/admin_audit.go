@@ -33,6 +33,7 @@ var adminAuditActions = map[string]string{
 	"POST /api/admin/buckets":                      "admin.bucket.create",
 	"POST /api/admin/buckets/check":                "admin.bucket.check_all",
 	"PATCH /api/admin/buckets/:id":                 "admin.bucket.update",
+	"DELETE /api/admin/buckets/:id":                "admin.bucket.delete",
 	"POST /api/admin/buckets/:id/recalculate":      "admin.bucket.recalculate",
 	"POST /api/admin/buckets/:id/check":            "admin.bucket.check",
 	"PUT /api/admin/courses/:id/sharing":           "admin.course.sharing",

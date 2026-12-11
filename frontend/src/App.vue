@@ -302,6 +302,9 @@ const homeFeatured = computed(() =>
 const homeFeaturedAuthor = computed(() =>
   showSidebar.value && (route.query.featured_author === '1' || route.query.featured_author === 'true'),
 )
+const homeContributor = computed(() =>
+  showSidebar.value && (route.query.contributor === '1' || route.query.contributor === 'true'),
+)
 const homeOutdated = computed(() => {
   if (!showSidebar.value || typeof route.query.outdated !== 'string') return ''
   const v = route.query.outdated.trim()
@@ -1989,6 +1992,13 @@ onUnmounted(() => {
                 icon="auto_awesome"
                 :selected="homeFeaturedAuthor"
                 @update:selected="setHomeQuery({ featured_author: homeFeaturedAuthor ? null : '1', page: null })"
+              />
+              <MChip
+                variant="filter"
+                label="贡献者"
+                icon="workspace_premium"
+                :selected="homeContributor"
+                @update:selected="setHomeQuery({ contributor: homeContributor ? null : '1', page: null })"
               />
               <MChip
                 variant="filter"

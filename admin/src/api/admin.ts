@@ -331,13 +331,28 @@ export function createBucket(payload: CreateBucketPayload) {
   })
 }
 
-export function updateBucket(
-  id: string,
-  payload: { enabled?: boolean; quota_bytes?: number; name?: string },
-) {
-  return apiRequest<{ message: string }>(`/api/admin/buckets/${id}`, {
+export interface UpdateBucketPayload {
+  enabled?: boolean
+  quota_bytes?: number
+  name?: string
+  endpoint?: string
+  region?: string
+  bucket?: string
+  access_key_id?: string
+  secret_access_key?: string
+  force_path_style?: boolean
+}
+
+export function updateBucket(id: string, payload: UpdateBucketPayload) {
+  return apiRequest<{ message: string; item?: StorageBucket }>(`/api/admin/buckets/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
+  })
+}
+
+export function deleteBucket(id: string) {
+  return apiRequest<{ message: string }>(`/api/admin/buckets/${id}`, {
+    method: 'DELETE',
   })
 }
 

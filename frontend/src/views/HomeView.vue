@@ -125,6 +125,9 @@ const featuredOnly = computed(() => route.query.featured === '1' || route.query.
 const featuredAuthorOnly = computed(
   () => route.query.featured_author === '1' || route.query.featured_author === 'true',
 )
+const contributorOnly = computed(
+  () => route.query.contributor === '1' || route.query.contributor === 'true',
+)
 const outdatedFilter = computed(() => {
   const v = typeof route.query.outdated === 'string' ? route.query.outdated.trim() : ''
   return v === 'only' || v === 'exclude' ? v : ''
@@ -309,6 +312,7 @@ function buildMaterialParams(targetPage: number): URLSearchParams {
   if (activeSemester.value) params.set('semester', activeSemester.value)
   if (featuredOnly.value) params.set('featured', '1')
   if (featuredAuthorOnly.value) params.set('featured_author', '1')
+  if (contributorOnly.value) params.set('contributor', '1')
   if (outdatedFilter.value) params.set('outdated', outdatedFilter.value)
   if (sortBy.value !== 'latest') params.set('sort', sortBy.value)
   if (keyword.value.trim()) params.set('q', keyword.value.trim())

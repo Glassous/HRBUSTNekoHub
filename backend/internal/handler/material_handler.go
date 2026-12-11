@@ -546,6 +546,7 @@ func (h *MaterialHandler) List(c *gin.Context) {
 	semester := strings.TrimSpace(c.Query("semester"))
 	featured := strings.TrimSpace(c.Query("featured"))
 	featuredAuthor := strings.TrimSpace(c.Query("featured_author"))
+	contributor := strings.TrimSpace(c.Query("contributor"))
 	outdated := strings.TrimSpace(c.Query("outdated"))
 	sortBy := strings.TrimSpace(c.Query("sort"))
 	q := strings.TrimSpace(c.Query("q"))
@@ -632,6 +633,10 @@ func (h *MaterialHandler) List(c *gin.Context) {
 	if featuredAuthor == "1" || strings.EqualFold(featuredAuthor, "true") {
 		query = query.Joins("JOIN users uploader ON uploader.id = materials.uploader_id").
 			Where("uploader.is_featured_author = ? AND uploader.is_verified = ? AND uploader.is_banned = ? AND uploader.role <> ?", true, true, false, model.RoleAdmin)
+	}
+	if contributor == "1" || strings.EqualFold(contributor, "true") {
+		query = query.Joins("JOIN users contributor_uploader ON contributor_uploader.id = materials.uploader_id").
+			Where("contributor_uploader.is_contributor = ? AND contributor_uploader.is_verified = ? AND contributor_uploader.is_banned = ? AND contributor_uploader.role <> ?", true, true, false, model.RoleAdmin)
 	}
 	switch strings.ToLower(outdated) {
 	case "1", "true", "only":

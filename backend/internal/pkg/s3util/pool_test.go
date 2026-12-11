@@ -6,6 +6,7 @@ import (
 	"hrbust-nekohub/internal/model"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -108,5 +109,17 @@ func TestPoolCheckBucketAndAll(t *testing.T) {
 	}
 	if persisted[1].LastCheckOK == nil || *persisted[1].LastCheckOK || persisted[1].LastCheckError == "" {
 		t.Fatalf("expected b-fail check state persisted, got %+v", persisted[1])
+	}
+	if !strings.Contains(persisted[1].LastCheckError, "HTTP 403") {
+		t.Fatalf("expected HTTP 403 diagnosis in error, got %q", persisted[1].LastCheckError)
+	}
+
+	// Pre-flight validation catches Endpoint with trailing path.
+	badEp := CheckBucketConfig(ctx, &model.StorageBucket{
+		ID: "bad-ep", Name: "错误端点", Endpoint: "https://acc.r2.cloudflarestorage.com/mybucket",
+		Bucket: "mybucket", AccessKeyID: "ak", SecretAccessKey: "sk",
+	})
+	if badEp.Available || !strings.Contains(badEp.Error, "不应包含路径") {
+		t.Fatalf("expected endpoint path error, got %+v", badEp)
 	}
 }

@@ -301,7 +301,7 @@ type StorageBucket struct {
 	LastCheckAt        *time.Time `json:"last_check_at"`
 	LastCheckOK        *bool      `json:"last_check_ok"`
 	LastCheckLatencyMs *int64     `json:"last_check_latency_ms"`
-	LastCheckError     string     `gorm:"size:512;not null;default:''" json:"last_check_error"`
+	LastCheckError     string     `gorm:"type:text;not null;default:''" json:"last_check_error"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
 }
