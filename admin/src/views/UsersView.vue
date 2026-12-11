@@ -4,6 +4,7 @@ import {
   listUsers,
   sendAdminNotification,
   setUserBanned,
+  setUserContributor,
   setUserFeaturedAuthor,
   setUserVerified,
 } from '../api/admin'
@@ -32,16 +33,18 @@ import { formatDateTime } from '../utils/format'
 const snackbar = useSnackbar()
 const auth = useAdminAuthStore()
 
-type UserFilter = 'all' | 'featured_author'
+type UserFilter = 'all' | 'featured_author' | 'contributor'
 const filterMode = ref<UserFilter>('all')
 const filterOptions = [
   { value: 'all', label: '全部用户' },
   { value: 'featured_author', label: '精选作者' },
+  { value: 'contributor', label: '贡献者' },
 ]
 
 const list = usePagedList<User>(listUsers, {
   extraParams: () => ({
     featured_author: filterMode.value === 'featured_author' ? 'true' : '',
+    contributor: filterMode.value === 'contributor' ? 'true' : '',
   }),
   onError: (error) => snackbar.error((error as Error).message || '加载用户列表失败'),
 })
@@ -57,7 +60,7 @@ function switchFilter(next: UserFilter) {
 const confirm = ref<{
   open: boolean
   user: User | null
-  kind: 'verify' | 'ban' | 'featured_author'
+  kind: 'verify' | 'ban' | 'featured_author' | 'contributor'
   submitting: boolean
   studentId: string
   exempt: boolean
@@ -80,12 +83,16 @@ const dialogTitle = computed(() => {
   if (confirm.value.kind === 'featured_author') {
     return user?.is_featured_author ? '取消精选作者' : '设为精选作者'
   }
+  if (confirm.value.kind === 'contributor') {
+    return user?.is_contributor ? '取消贡献者' : '设为贡献者'
+  }
   return user?.is_banned ? '解除禁言' : '禁言封号'
 })
 
 const dialogIcon = computed(() => {
   if (confirm.value.kind === 'verify') return 'verified'
   if (confirm.value.kind === 'featured_author') return 'auto_awesome'
+  if (confirm.value.kind === 'contributor') return 'workspace_premium'
   return 'block'
 })
 
@@ -110,7 +117,7 @@ function verificationHint(user: User): string {
   }
 }
 
-function ask(user: User, kind: 'verify' | 'ban' | 'featured_author') {
+function ask(user: User, kind: 'verify' | 'ban' | 'featured_author' | 'contributor') {
   confirm.value = {
     open: true,
     user,
@@ -152,6 +159,10 @@ async function submit() {
       const next = !target.is_featured_author
       const res = await setUserFeaturedAuthor(target.id, next)
       snackbar.show(res.message || (next ? '已设为精选作者' : '已取消精选作者'))
+    } else if (confirm.value.kind === 'contributor') {
+      const next = !target.is_contributor
+      const res = await setUserContributor(target.id, next)
+      snackbar.show(res.message || (next ? '已设为贡献者' : '已取消贡献者'))
     } else {
       await setUserBanned(target.id, !target.is_banned)
       snackbar.show(target.is_banned ? '已解除禁言' : '已禁言（保留下载与历史资料）')
@@ -160,7 +171,11 @@ async function submit() {
     await list.refresh()
   } catch (error) {
     const msg = (error as Error).message || '操作失败'
-    if (confirm.value.kind === 'verify' || confirm.value.kind === 'featured_author') {
+    if (
+      confirm.value.kind === 'verify' ||
+      confirm.value.kind === 'featured_author' ||
+      confirm.value.kind === 'contributor'
+    ) {
       confirm.value.formError = msg
     } else {
       snackbar.error(msg)
@@ -290,6 +305,18 @@ async function submitQuickNotice() {
             {{ row.is_featured_author ? '取消精选作者' : '设为精选作者' }}
           </MButton>
           <MButton
+            v-if="row.is_verified && row.role !== 'admin'"
+            variant="text"
+            size="s"
+            :tone="row.is_contributor ? 'neutral' : 'primary'"
+            :icon="row.is_contributor ? 'close' : 'workspace_premium'"
+            :disabled="Boolean(row.is_banned)"
+            :title="row.is_banned ? '已封禁账号无法操作贡献者' : undefined"
+            @click="ask(row as User, 'contributor')"
+          >
+            {{ row.is_contributor ? '取消贡献者' : '设为贡献者' }}
+          </MButton>
+          <MButton
             variant="text"
             size="s"
             :icon="row.is_verified ? 'remove_moderator' : 'verified'"
@@ -341,6 +368,9 @@ async function submitQuickNotice() {
           </template>
           <template v-else-if="confirm.kind === 'featured_author'">
             {{ confirm.user.is_featured_author ? '取消精选作者称号（将恢复为普通认证徽章）' : '设为精选作者（将授予彩虹配色认证图标并在主页列表卡片展示“精选作者”）' }}
+          </template>
+          <template v-else-if="confirm.kind === 'contributor'">
+            {{ confirm.user.is_contributor ? '取消贡献者标签（将恢复为普通认证徽章）' : '设为贡献者（将在个人主页与资料卡片展示“贡献者”专属标签）' }}
           </template>
           <template v-else>
             {{ confirm.user.is_banned ? '解除禁言（恢复上传权限）' : '禁言（无法上传，仍可下载；已绑定学号将保持锁定）' }}

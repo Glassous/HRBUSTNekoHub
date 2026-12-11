@@ -300,6 +300,13 @@ export function setUserFeaturedAuthor(id: number, isFeaturedAuthor: boolean) {
   })
 }
 
+export function setUserContributor(id: number, isContributor: boolean) {
+  return apiRequest<{ message: string; user?: User }>(`/api/admin/users/${id}/contributor`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_contributor: isContributor }),
+  })
+}
+
 /* ------------------------------------------------------------------ 存储桶 */
 export function listBuckets() {
   return apiRequest<{ items: StorageBucket[] }>('/api/admin/buckets')

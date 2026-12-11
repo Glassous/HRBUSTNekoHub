@@ -721,3 +721,125 @@ func TestAdminHandlerCheckBuckets(t *testing.T) {
 		t.Fatalf("unexpected check all summary: %+v", allResp)
 	}
 }
+
+func TestAdminHandlerSetUserContributor(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&model.Major{}, &model.User{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	verifiedUser := model.User{
+		Email: "v@hrbust.edu.cn", PasswordHash: "x", Nickname: "已认证同学",
+		Role: model.RoleUser, IsVerified: true,
+	}
+	unverifiedUser := model.User{
+		Email: "u@hrbust.edu.cn", PasswordHash: "x", Nickname: "未认证同学",
+		Role: model.RoleUser, IsVerified: false,
+	}
+	bannedUser := model.User{
+		Email: "b@hrbust.edu.cn", PasswordHash: "x", Nickname: "封禁同学",
+		Role: model.RoleUser, IsVerified: true, IsBanned: true,
+	}
+	adminUser := model.User{
+		Email: "admin@hrbust.edu.cn", PasswordHash: "x", Nickname: "管理员",
+		Role: model.RoleAdmin, IsVerified: true,
+	}
+	for _, u := range []*model.User{&verifiedUser, &unverifiedUser, &bannedUser, &adminUser} {
+		if err := db.Create(u).Error; err != nil {
+			t.Fatalf("seed user: %v", err)
+		}
+	}
+
+	h := NewAdminHandler(db, nil, nil)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set(middleware.ContextUserKey, &adminUser)
+		c.Next()
+	})
+	r.GET("/users", h.ListUsers)
+	r.PATCH("/users/:id/contributor", h.SetUserContributor)
+
+	// Unverified -> 400
+	wUnverified := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/users/%d/contributor", unverifiedUser.ID), bytes.NewBufferString(`{"is_contributor":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wUnverified, req)
+	if wUnverified.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unverified user, got %d", wUnverified.Code)
+	}
+
+	// Banned -> 409
+	wBanned := httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/users/%d/contributor", bannedUser.ID), bytes.NewBufferString(`{"is_contributor":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wBanned, req)
+	if wBanned.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for banned user, got %d", wBanned.Code)
+	}
+
+	// Admin -> 400
+	wAdmin := httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/users/%d/contributor", adminUser.ID), bytes.NewBufferString(`{"is_contributor":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wAdmin, req)
+	if wAdmin.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for admin user, got %d", wAdmin.Code)
+	}
+
+	// Verified user -> 200 and badge becomes contributor
+	wOK := httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/users/%d/contributor", verifiedUser.ID), bytes.NewBufferString(`{"is_contributor":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wOK, req)
+	if wOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 setting contributor, got %d (%s)", wOK.Code, wOK.Body.String())
+	}
+	var setResp struct {
+		User struct {
+			IsContributor bool   `json:"is_contributor"`
+			Badge         string `json:"badge"`
+			BadgeLabel    string `json:"badge_label"`
+		} `json:"user"`
+	}
+	if err := json.Unmarshal(wOK.Body.Bytes(), &setResp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if !setResp.User.IsContributor || setResp.User.Badge != model.BadgeContributor || setResp.User.BadgeLabel != "贡献者" {
+		t.Fatalf("unexpected contributor user DTO: %+v", setResp.User)
+	}
+
+	// Filter by contributor=true -> 1 item
+	wList := httptest.NewRecorder()
+	r.ServeHTTP(wList, httptest.NewRequest(http.MethodGet, "/users?contributor=true", nil))
+	if wList.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing contributors, got %d", wList.Code)
+	}
+	var listResp struct {
+		Total int64 `json:"total"`
+	}
+	if err := json.Unmarshal(wList.Body.Bytes(), &listResp); err != nil {
+		t.Fatalf("decode list response: %v", err)
+	}
+	if listResp.Total != 1 {
+		t.Fatalf("expected 1 contributor in filtered list, got %d", listResp.Total)
+	}
+
+	// Unset contributor -> 200
+	wUnset := httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/users/%d/contributor", verifiedUser.ID), bytes.NewBufferString(`{"is_contributor":false}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wUnset, req)
+	if wUnset.Code != http.StatusOK {
+		t.Fatalf("expected 200 unsetting contributor, got %d", wUnset.Code)
+	}
+	if err := json.Unmarshal(wUnset.Body.Bytes(), &setResp); err != nil {
+		t.Fatalf("decode unset response: %v", err)
+	}
+	if setResp.User.IsContributor || setResp.User.Badge != model.BadgeVerified {
+		t.Fatalf("expected verified badge after unsetting contributor, got %+v", setResp.User)
+	}
+}

@@ -1,4 +1,10 @@
-export type BadgeKind = 'verified' | 'featured_author' | 'verified_banned' | 'banned' | 'none'
+export type BadgeKind =
+  | 'verified'
+  | 'featured_author'
+  | 'contributor'
+  | 'verified_banned'
+  | 'banned'
+  | 'none'
 export type VerificationMethod = 'edu_email' | 'sso' | 'manual' | ''
 
 export interface User {
@@ -15,6 +21,7 @@ export interface User {
   role: 'user' | 'admin'
   is_verified: boolean
   is_featured_author?: boolean
+  is_contributor?: boolean
   verification_method?: VerificationMethod
   verified_at?: string | null
   student_id_bound?: boolean

@@ -69,6 +69,7 @@ const (
 
 	BadgeVerified       = "verified"
 	BadgeFeaturedAuthor = "featured_author"
+	BadgeContributor    = "contributor"
 	BadgeVerifiedBanned = "verified_banned"
 	BadgeBanned         = "banned"
 	BadgeNone           = "none"
@@ -99,6 +100,7 @@ const (
 	NotificationTypeCommentFavorited   = "comment_favorited"
 	NotificationTypeMaterialFeatured   = "material_featured"
 	NotificationTypeUserFeaturedAuthor = "user_featured_author"
+	NotificationTypeUserContributor    = "user_contributor"
 	NotificationTypeMaterialCommented  = "material_commented"
 	NotificationTypeCommentReplied     = "comment_replied"
 	NotificationTypeDynamicCommented   = "dynamic_commented"
@@ -125,6 +127,7 @@ type User struct {
 	Role                 string     `gorm:"size:16;not null;default:user" json:"role"`
 	IsVerified           bool       `gorm:"not null;default:false;index:idx_user_verified_created,priority:1" json:"is_verified"`
 	IsFeaturedAuthor     bool       `gorm:"not null;default:false" json:"is_featured_author"`
+	IsContributor        bool       `gorm:"not null;default:false" json:"is_contributor"`
 	VerifiedAt           *time.Time `json:"verified_at,omitempty"`
 	StudentIDHash        *string    `gorm:"uniqueIndex;size:64" json:"-"`
 	VerificationMethod   string     `gorm:"size:32;not null;default:''" json:"verification_method"`
@@ -185,6 +188,11 @@ func (u User) IsEffectiveFeaturedAuthor() bool {
 	return u.IsFeaturedAuthor && u.IsVerified && !u.IsBanned && u.Role != RoleAdmin
 }
 
+// IsEffectiveContributor reports whether this account displays the contributor tier.
+func (u User) IsEffectiveContributor() bool {
+	return u.IsContributor && u.IsVerified && !u.IsBanned && u.Role != RoleAdmin
+}
+
 // BadgeLabel returns the public status badge for this user.
 func (u User) BadgeLabel() string {
 	switch {
@@ -192,6 +200,8 @@ func (u User) BadgeLabel() string {
 		return "已认证 · 禁言"
 	case u.IsEffectiveFeaturedAuthor():
 		return "精选作者"
+	case u.IsEffectiveContributor():
+		return "贡献者"
 	case u.IsVerified:
 		return "已认证"
 	case u.IsBanned:
@@ -209,6 +219,8 @@ func (u User) BadgeKind() string {
 		return BadgeVerifiedBanned
 	case u.IsEffectiveFeaturedAuthor():
 		return BadgeFeaturedAuthor
+	case u.IsEffectiveContributor():
+		return BadgeContributor
 	case u.IsVerified:
 		return BadgeVerified
 	case u.IsBanned:

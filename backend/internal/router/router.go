@@ -329,6 +329,7 @@ func New(db *gorm.DB, cfg *config.Config, m *mailer.Mailer, pool *s3util.Pool, l
 				admin.GET("/users", adminH.ListUsers)
 				admin.PATCH("/users/:id/verify", adminH.SetUserVerified)
 				admin.PATCH("/users/:id/featured-author", adminH.SetUserFeaturedAuthor)
+				admin.PATCH("/users/:id/contributor", adminH.SetUserContributor)
 				admin.PATCH("/users/:id/ban", adminH.SetUserBanned)
 				admin.GET("/buckets", adminH.ListBuckets)
 				admin.POST("/buckets", adminH.CreateBucket)

@@ -1354,6 +1354,7 @@ func userDTO(u *model.User) gin.H {
 		"role":                            u.Role,
 		"is_verified":                     u.IsVerified,
 		"is_featured_author":              u.IsFeaturedAuthor,
+		"is_contributor":                  u.IsContributor,
 		"verification_method":             u.VerificationMethod,
 		"verified_at":                     u.VerifiedAt,
 		"student_id_bound":                studentIDBound,

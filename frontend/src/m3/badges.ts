@@ -1,14 +1,20 @@
 /**
  * 徽章与状态映射。
  *
- * 后端新增了 badge 枚举字段（verified / featured_author / verified_banned / banned / none），
+ * 后端新增了 badge 枚举字段（verified / featured_author / contributor / verified_banned / banned / none），
  * 前端按枚举决定图标与色调，文案仍用后端返回的 badge_label。
  * 为兼容旧响应，badge 缺失时按 badge_label 文案兜底推断。
  */
 import type { IconName } from './icons'
 import type { Tone } from './tones'
 
-export type BadgeKind = 'verified' | 'featured_author' | 'verified_banned' | 'banned' | 'none'
+export type BadgeKind =
+  | 'verified'
+  | 'featured_author'
+  | 'contributor'
+  | 'verified_banned'
+  | 'banned'
+  | 'none'
 
 export interface BadgeMeta {
   kind: BadgeKind
@@ -20,6 +26,7 @@ export interface BadgeMeta {
 const BADGE_META: Record<BadgeKind, { icon: IconName; tone: Tone; fallbackLabel: string }> = {
   verified: { icon: 'verified', tone: 'success', fallbackLabel: '已认证' },
   featured_author: { icon: 'verified', tone: 'primary', fallbackLabel: '精选作者' },
+  contributor: { icon: 'workspace_premium', tone: 'tertiary', fallbackLabel: '贡献者' },
   verified_banned: { icon: 'warning', tone: 'warning', fallbackLabel: '已认证 · 禁言' },
   banned: { icon: 'block', tone: 'error', fallbackLabel: '已禁言' },
   none: { icon: 'person', tone: 'neutral', fallbackLabel: '未认证' },
@@ -28,6 +35,7 @@ const BADGE_META: Record<BadgeKind, { icon: IconName; tone: Tone; fallbackLabel:
 const LABEL_TO_KIND: Record<string, BadgeKind> = {
   已认证: 'verified',
   精选作者: 'featured_author',
+  贡献者: 'contributor',
   '已认证 · 禁言': 'verified_banned',
   已禁言: 'banned',
   未认证: 'none',

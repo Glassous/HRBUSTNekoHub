@@ -1123,6 +1123,12 @@ onUnmounted(() => {
               >
                 精选作者
               </span>
+              <span
+                v-else-if="item.uploader_badge_kind === 'contributor' && item.uploader_role !== 'admin'"
+                class="inline-flex items-center rounded-full bg-tertiary-container px-1.5 py-0.5 typescale-label-sm font-medium text-on-tertiary-container whitespace-nowrap"
+              >
+                贡献者
+              </span>
             </span>
           </div>
 

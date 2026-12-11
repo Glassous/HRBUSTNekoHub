@@ -17,6 +17,7 @@ const ACTION_LABELS: Record<string, string> = {
   'admin.user.verify': '修改认证状态',
   'admin.user.ban': '禁言/解禁用户',
   'admin.user.featured_author': '设置精选作者',
+  'admin.user.contributor': '设置贡献者',
   'admin.bucket.create': '新增存储桶',
   'admin.bucket.update': '调整存储桶',
   'admin.bucket.recalculate': '重算存储桶用量',

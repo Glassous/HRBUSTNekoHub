@@ -179,6 +179,28 @@ func (s *Service) NotifyUserFeaturedAuthor(ctx context.Context, adminID uint, ta
 	})
 }
 
+func (s *Service) NotifyUserContributor(ctx context.Context, adminID uint, targetUser model.User) {
+	if targetUser.ID == 0 {
+		return
+	}
+	var adminPtr *uint
+	if adminID != 0 {
+		adminPtr = &adminID
+	}
+	s.Deliver(ctx, DeliverInput{
+		RecipientID:      targetUser.ID,
+		ActorName:        "系统",
+		Type:             model.NotificationTypeUserContributor,
+		Category:         model.NotificationCategoryFeatured,
+		Title:            "你已被授予贡献者标签",
+		Content:          "感谢你对平台的贡献！管理员已将你的账号设为「贡献者」，个人主页与资料卡片将展示专属标识。",
+		TargetType:       "user",
+		TargetID:         targetUser.ID,
+		Extra:            map[string]any{"user_id": targetUser.ID},
+		CreatedByAdminID: adminPtr,
+	})
+}
+
 func (s *Service) NotifyMaterialCommented(ctx context.Context, actor model.User, mat model.Material, comment model.Comment, replyToUserID *uint) {
 	actorID := actor.ID
 	snippet := truncateRunes(comment.Content, 80)

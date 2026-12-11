@@ -1288,6 +1288,7 @@ func (h *AdminHandler) ResolveAppeal(c *gin.Context) {
 func (h *AdminHandler) ListUsers(c *gin.Context) {
 	q := strings.TrimSpace(c.Query("q"))
 	featuredAuthor := strings.TrimSpace(c.Query("featured_author"))
+	contributor := strings.TrimSpace(c.Query("contributor"))
 	params := parseListParams(c, map[string]string{
 		"created_at": "created_at",
 		"nickname":   "nickname",
@@ -1303,6 +1304,11 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 		query = query.Where("is_featured_author = ? AND is_verified = ? AND is_banned = ? AND role != ?", true, true, false, model.RoleAdmin)
 	} else if featuredAuthor == "0" || strings.EqualFold(featuredAuthor, "false") {
 		query = query.Where("is_featured_author = ?", false)
+	}
+	if contributor == "1" || strings.EqualFold(contributor, "true") {
+		query = query.Where("is_contributor = ? AND is_verified = ? AND is_banned = ? AND role != ?", true, true, false, model.RoleAdmin)
+	} else if contributor == "0" || strings.EqualFold(contributor, "false") {
+		query = query.Where("is_contributor = ?", false)
 	}
 
 	var total int64
@@ -1453,6 +1459,68 @@ func (h *AdminHandler) SetUserFeaturedAuthor(c *gin.Context) {
 	msg := "已取消精选作者"
 	if req.IsFeaturedAuthor {
 		msg = "已设为精选作者"
+	}
+	c.JSON(http.StatusOK, gin.H{"message": msg, "user": userDTO(&target)})
+}
+
+type setContributorReq struct {
+	IsContributor bool `json:"is_contributor"`
+}
+
+func (h *AdminHandler) SetUserContributor(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的用户 ID"})
+		return
+	}
+	var req setContributorReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请求参数错误"})
+		return
+	}
+	if h.db == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "数据库未初始化"})
+		return
+	}
+
+	var target model.User
+	if err := h.db.Preload("Major").First(&target, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "用户不存在"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询用户失败"})
+		return
+	}
+
+	if req.IsContributor {
+		if target.Role == model.RoleAdmin {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "管理员账号固定使用金标认证，无需设为贡献者"})
+			return
+		}
+		if target.IsBanned {
+			c.JSON(http.StatusConflict, gin.H{"error": "已封禁账号无法设为贡献者"})
+			return
+		}
+		if !target.IsVerified {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "请先完成校园认证，再设为贡献者"})
+			return
+		}
+	}
+
+	wasContributor := target.IsContributor
+	if err := h.db.Model(&target).Update("is_contributor", req.IsContributor).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新贡献者状态失败"})
+		return
+	}
+	target.IsContributor = req.IsContributor
+	if req.IsContributor && !wasContributor && h.notifSvc != nil {
+		h.notifSvc.NotifyUserContributor(c.Request.Context(), middleware.CurrentUser(c).ID, target)
+	}
+
+	msg := "已取消贡献者"
+	if req.IsContributor {
+		msg = "已设为贡献者"
 	}
 	c.JSON(http.StatusOK, gin.H{"message": msg, "user": userDTO(&target)})
 }

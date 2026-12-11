@@ -28,6 +28,7 @@ var adminAuditActions = map[string]string{
 	"PUT /api/admin/ai-usage/pricing":              "admin.ai_pricing.update",
 	"PATCH /api/admin/users/:id/verify":            "admin.user.verify",
 	"PATCH /api/admin/users/:id/featured-author":   "admin.user.featured_author",
+	"PATCH /api/admin/users/:id/contributor":       "admin.user.contributor",
 	"PATCH /api/admin/users/:id/ban":               "admin.user.ban",
 	"POST /api/admin/buckets":                      "admin.bucket.create",
 	"POST /api/admin/buckets/check":                "admin.bucket.check_all",
