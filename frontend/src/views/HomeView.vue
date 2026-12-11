@@ -32,7 +32,7 @@ import { useCatalogStore } from '../stores/catalog'
 import type { CollectionPublic, CommentItem, Course, Material, MaterialCategory, MaterialPage } from '../types'
 import { formatCourseShareLabel, isCourseVisibleToMajor } from '../utils/catalog'
 import { downloadMaterialDirect } from '../utils/download'
-import { formatBytes, gradeLabel } from '../utils/format'
+import { canPreviewExt, formatBytes, gradeLabel } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -468,6 +468,15 @@ function openMaterialDetail(item: Material, commentId: number | null = null) {
     path: `/materials/${item.id}`,
     query: commentId ? { comment: String(commentId) } : {},
   })
+}
+
+function handlePreview(item: Material) {
+  if (!auth.isLoggedIn) {
+    snackbar.show('登录后即可在线预览资料')
+    router.push({ path: '/auth', query: { redirect: route.fullPath } })
+    return
+  }
+  catalog.openPreview(item)
 }
 
 async function handleToggleLike(item: Material) {
@@ -1252,11 +1261,20 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="flex items-center justify-end gap-1.5">
+          <div class="flex flex-wrap items-center justify-end gap-1.5">
             <MButton
+              v-if="canPreviewExt(item.file_ext)"
               variant="tonal"
               size="s"
               icon="visibility"
+              @click="handlePreview(item)"
+            >
+              预览
+            </MButton>
+            <MButton
+              variant="tonal"
+              size="s"
+              icon="description"
               @click="openMaterialDetail(item)"
             >
               查看详情

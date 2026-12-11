@@ -557,7 +557,12 @@ async function handleDownload(item: Material) {
 }
 
 function handlePreview(item: Material) {
-  router.push(`/materials/${item.id}`)
+  if (!auth.isLoggedIn) {
+    snackbar.show('请先登录后再预览资料')
+    router.push({ path: '/auth', query: { redirect: route.fullPath } })
+    return
+  }
+  catalog.openPreview(item)
 }
 
 function viewCollectionInUploads(col: CollectionSummary) {

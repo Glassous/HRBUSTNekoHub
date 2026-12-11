@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { apiRequest, resolveApiUrl } from '../api/client'
 import DeleteMaterialDialog from '../components/DeleteMaterialDialog.vue'
 import EditMaterialDialog from '../components/EditMaterialDialog.vue'
-import FilePreviewPane from '../components/FilePreviewPane.vue'
 import InfiniteScrollFooter from '../components/InfiniteScrollFooter.vue'
 import OutdatedDialog from '../components/OutdatedDialog.vue'
 import ReportDialog from '../components/ReportDialog.vue'
@@ -156,6 +155,17 @@ async function handleToggleFavorite() {
   } finally {
     favoriteBusy.value = false
   }
+}
+
+function handlePreview() {
+  const item = material.value
+  if (!item) return
+  if (!auth.isLoggedIn) {
+    snackbar.show('登录后即可在线预览资料')
+    router.push({ path: '/auth', query: { redirect: route.fullPath } })
+    return
+  }
+  catalog.openPreview(item)
 }
 
 async function handleDownload() {
@@ -597,7 +607,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-5xl space-y-4 px-4 py-4 sm:px-6 lg:px-8">
+  <div class="w-full space-y-4 px-4 py-4 sm:px-6 lg:px-8">
     <div v-if="loading" class="flex justify-center py-20">
       <MLoadingIndicator :size="36" />
     </div>
@@ -834,6 +844,15 @@ onUnmounted(() => {
               />
             </MTooltip>
             <MButton
+              v-if="previewable"
+              variant="tonal"
+              size="s"
+              icon="visibility"
+              @click="handlePreview"
+            >
+              预览
+            </MButton>
+            <MButton
               variant="filled"
               size="s"
               icon="download"
@@ -843,48 +862,6 @@ onUnmounted(() => {
               {{ auth.isLoggedIn ? '下载资料' : '登录后下载' }}
             </MButton>
           </div>
-        </div>
-      </MCard>
-
-      <!-- 在线预览 -->
-      <MCard variant="outlined" padding="none" class="overflow-hidden">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
-          <div class="flex min-w-0 items-center gap-2">
-            <MIcon name="visibility" :size="18" class="shrink-0 text-primary" />
-            <h2 class="truncate typescale-title-sm font-medium text-on-surface">在线预览</h2>
-          </div>
-          <span class="truncate typescale-label-sm text-on-surface-variant">
-            {{ material.file_name }}
-          </span>
-        </div>
-
-        <div
-          v-if="!previewable"
-          class="border-t border-outline-variant/40 px-4 py-8 text-center typescale-body-sm text-on-surface-variant sm:px-5"
-        >
-          该格式暂不支持浏览器在线预览，请直接下载查看
-        </div>
-
-        <div
-          v-else-if="!auth.isLoggedIn"
-          class="flex flex-col items-center gap-3 border-t border-outline-variant/40 px-4 py-8 text-center sm:px-5"
-        >
-          <p class="typescale-body-sm text-on-surface-variant">登录后即可在线预览该文件</p>
-          <MButton
-            variant="tonal"
-            size="s"
-            icon="login"
-            @click="router.push({ path: '/auth', query: { redirect: route.fullPath } })"
-          >
-            去登录
-          </MButton>
-        </div>
-
-        <div
-          v-else
-          class="flex h-[min(72dvh,760px)] flex-col overflow-hidden border-t border-outline-variant/40"
-        >
-          <FilePreviewPane :material="material" />
         </div>
       </MCard>
 

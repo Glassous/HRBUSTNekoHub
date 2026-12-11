@@ -164,7 +164,7 @@ const dynamicShareUrl = computed(() =>
 const sharingTarget = ref<{ courseName: string; courseId?: number; majorId: number } | null>(null)
 
 function openPreview(item: Material) {
-  router.push(`/materials/${item.id}`)
+  catalog.openPreview(item)
 }
 
 function openCourseSharing(item: Material) {
