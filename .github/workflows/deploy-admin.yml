@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: deploy-admin-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   ADMIN_DEPLOY_DIR: /opt/1panel/www/sites/hrbustnekohubadmin.fiacloud.top/index/dist
@@ -23,6 +23,7 @@ env:
 jobs:
   deploy-admin:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

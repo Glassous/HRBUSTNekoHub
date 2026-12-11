@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: deploy-backend-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   BACKEND_IMAGE_NAME: hrbust-nekohub-backend:latest
@@ -23,6 +23,7 @@ env:
 jobs:
   deploy-backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -58,48 +59,37 @@ jobs:
 
           UNAME_M="$(ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" \
             -o BatchMode=yes \
+            -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=accept-new \
             "${SERVER_USER}@${SERVER_HOST}" "uname -m")"
 
           case "${UNAME_M}" in
             x86_64|amd64)
-              PLATFORM="linux/amd64"
+              GOARCH="amd64"
               ;;
             aarch64|arm64)
-              PLATFORM="linux/arm64"
+              GOARCH="arm64"
               ;;
             *)
               echo "::error::不支持的服务器架构: ${UNAME_M}"
               exit 1
               ;;
           esac
-          echo "Detected server arch ${UNAME_M} -> ${PLATFORM}"
-          echo "platform=${PLATFORM}" >> "$GITHUB_OUTPUT"
+          echo "Detected server arch ${UNAME_M} -> linux/${GOARCH}"
+          echo "goarch=${GOARCH}" >> "$GITHUB_OUTPUT"
 
-      - name: Setup QEMU (for non-amd64 servers)
-        if: steps.arch.outputs.platform != 'linux/amd64'
-        uses: docker/setup-qemu-action@v4
-
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Build backend Docker image in GitHub Actions
-        uses: docker/build-push-action@v7
-        with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          platforms: ${{ steps.arch.outputs.platform }}
-          tags: ${{ env.BACKEND_IMAGE_NAME }}
-          outputs: type=docker,dest=/tmp/backend-image.tar
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Compress Docker image archive
+      - name: Cross-compile static backend binary
+        working-directory: backend
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ steps.arch.outputs.goarch }}
         run: |
-          gzip -6 /tmp/backend-image.tar
-          ls -lh /tmp/backend-image.tar.gz
+          go build -trimpath -ldflags="-s -w" -o /tmp/nekohub-server ./cmd/server
+          gzip -9 -c /tmp/nekohub-server > /tmp/nekohub-server.gz
+          ls -lh /tmp/nekohub-server /tmp/nekohub-server.gz
 
-      - name: Transfer image and deploy backend container
+      - name: Transfer binary and deploy backend container
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
@@ -110,31 +100,41 @@ jobs:
           set -euo pipefail
           SSH_PORT="${SERVER_PORT:-22}"
           DEPLOY_DIR="${BACKEND_DEPLOY_DIR:-/opt/hrbust-nekohub}"
-          REMOTE_TAR="/tmp/nekohub-backend-${GITHUB_RUN_ID}.tar.gz"
+          REMOTE_BIN_GZ="/tmp/nekohub-server-${GITHUB_RUN_ID}.gz"
           REMOTE_COMPOSE="/tmp/nekohub-compose-${GITHUB_RUN_ID}.yml"
 
           scp -i ~/.ssh/deploy_key -P "${SSH_PORT}" \
             -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
             -o StrictHostKeyChecking=accept-new \
-            /tmp/backend-image.tar.gz "${SERVER_USER}@${SERVER_HOST}:${REMOTE_TAR}"
+            /tmp/nekohub-server.gz "${SERVER_USER}@${SERVER_HOST}:${REMOTE_BIN_GZ}"
 
           scp -i ~/.ssh/deploy_key -P "${SSH_PORT}" \
             -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
             -o StrictHostKeyChecking=accept-new \
             docker-compose.prod.yml "${SERVER_USER}@${SERVER_HOST}:${REMOTE_COMPOSE}"
 
           ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" \
             -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
             -o StrictHostKeyChecking=accept-new \
-            -o ServerAliveInterval=30 \
-            -o ServerAliveCountMax=6 \
             "${SERVER_USER}@${SERVER_HOST}" \
-            bash -s -- "${REMOTE_TAR}" "${REMOTE_COMPOSE}" "${DEPLOY_DIR}" <<'EOF'
+            bash -s -- "${REMOTE_BIN_GZ}" "${REMOTE_COMPOSE}" "${DEPLOY_DIR}" "${BACKEND_IMAGE_NAME}" "${GITHUB_RUN_ID}" <<'EOF'
           set -euo pipefail
-          REMOTE_TAR="$1"
+          REMOTE_BIN_GZ="$1"
           REMOTE_COMPOSE="$2"
           DEPLOY_DIR="$3"
-          trap 'rm -f "${REMOTE_TAR}" "${REMOTE_COMPOSE}"' EXIT
+          IMAGE_NAME="$4"
+          RUN_ID="$5"
+          BUILD_DIR="/tmp/nekohub-build-${RUN_ID}"
+          trap 'rm -rf "${BUILD_DIR}" "${REMOTE_BIN_GZ}" "${REMOTE_COMPOSE}"' EXIT
 
           mkdir -p "${DEPLOY_DIR}"
           if [ ! -f "${DEPLOY_DIR}/.env" ]; then
@@ -147,9 +147,27 @@ jobs:
             exit 1
           fi
 
+          rm -rf "${BUILD_DIR}"
+          mkdir -p "${BUILD_DIR}"
+          gzip -dc "${REMOTE_BIN_GZ}" > "${BUILD_DIR}/nekohub-server"
+          chmod +x "${BUILD_DIR}/nekohub-server"
+          rm -f "${REMOTE_BIN_GZ}"
+
+          cat > "${BUILD_DIR}/Dockerfile" <<'DOCKERFILE'
+          FROM alpine:3.20
+          WORKDIR /app
+          RUN apk add --no-cache ca-certificates tzdata tini \
+              && addgroup -S app \
+              && adduser -S -G app -h /app app
+          ENV TZ=Asia/Shanghai
+          COPY --chown=app:app nekohub-server /app/nekohub-server
+          USER app
+          EXPOSE 8080
+          ENTRYPOINT ["/sbin/tini", "--", "/app/nekohub-server"]
+          DOCKERFILE
+
+          docker build -t "${IMAGE_NAME}" "${BUILD_DIR}"
           mv -f "${REMOTE_COMPOSE}" "${DEPLOY_DIR}/docker-compose.yml"
-          gzip -dc "${REMOTE_TAR}" | docker load
-          rm -f "${REMOTE_TAR}"
 
           cd "${DEPLOY_DIR}"
           docker compose up -d --remove-orphans
@@ -176,6 +194,6 @@ jobs:
           exit 1
           EOF
 
-      - name: Cleanup SSH key and local archive
+      - name: Cleanup SSH key and local artifacts
         if: always()
-        run: rm -f ~/.ssh/deploy_key /tmp/backend-image.tar /tmp/backend-image.tar.gz
+        run: rm -f ~/.ssh/deploy_key /tmp/nekohub-server /tmp/nekohub-server.gz
