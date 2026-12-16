@@ -53,4 +53,17 @@ export const CAMPUS_LINKS: CampusLinkItem[] = [
     badge: '效率教程',
     source: 'alisa22580',
   },
+  {
+    id: 'fufubian-review-handbook',
+    title: '复变函数与积分变换 · 复习手册',
+    url: 'https://fuckyoufubian.vodyanitsa.top/',
+    description:
+      '《复变函数与积分变换》复习手册，覆盖 17 个核心知识点，含系统讲解、典型例题与完整详解。',
+    category: 'resource',
+    tags: ['复变函数', '积分变换', '复习手册'],
+    favicon: '/links/fufubian.png',
+    icon: 'menu_book',
+    badge: '复习手册',
+    source: 'fuckyoufubian.vodyanitsa.top',
+  },
 ]
