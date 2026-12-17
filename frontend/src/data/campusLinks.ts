@@ -66,4 +66,17 @@ export const CAMPUS_LINKS: CampusLinkItem[] = [
     badge: '复习手册',
     source: 'fuckyoufubian.vodyanitsa.top',
   },
+  {
+    id: 'fufualgorithm-final-review',
+    title: '算法设计与分析 · 期末复习手册',
+    url: 'https://fuckyoualgorithm.vodyanitsa.top/',
+    description:
+      '《算法设计与分析》期末复习手册，包含考点精讲、真题演练与公式速查。',
+    category: 'resource',
+    tags: ['算法设计与分析', '期末复习', '复习手册'],
+    favicon: '/links/fufualgorithm.svg',
+    icon: 'menu_book',
+    badge: '复习手册',
+    source: 'fuckyoualgorithm.vodyanitsa.top',
+  },
 ]
