@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 站点图标：午夜蓝代码徽章，中央嵌入 python.svg 的双色蛇形元素（渐变重命名以便独立使用） -->
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Python 程序设计期末复习">
+  <defs>
+    <linearGradient id="bg-tile" x1="6" y1="4" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0B1526"/>
+      <stop offset="0.55" stop-color="#122A4D"/>
+      <stop offset="1" stop-color="#0C1A31"/>
+    </linearGradient>
+    <radialGradient id="glow-blue" cx="0.18" cy="0.12" r="0.72">
+      <stop offset="0" stop-color="#327EBD" stop-opacity="0.5"/>
+      <stop offset="0.55" stop-color="#327EBD" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#327EBD" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-yellow" cx="0.88" cy="0.92" r="0.62">
+      <stop offset="0" stop-color="#FFDA4B" stop-opacity="0.3"/>
+      <stop offset="0.52" stop-color="#FFDA4B" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFDA4B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent-bar" x1="0" y1="62" x2="64" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#327EBD"/>
+      <stop offset="1" stop-color="#FFDA4B"/>
+    </linearGradient>
+    <linearGradient id="py-blue" x1="12.4809" y1="2" x2="12.4809" y2="22.7407" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#327EBD"/>
+      <stop offset="1" stop-color="#1565A7"/>
+    </linearGradient>
+    <linearGradient id="py-yellow" x1="19.519" y1="9.25928" x2="19.519" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFDA4B"/>
+      <stop offset="1" stop-color="#F9C600"/>
+    </linearGradient>
+    <filter id="emblem-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#000814" flood-opacity="0.5"/>
+    </filter>
+    <clipPath id="tile-clip">
+      <rect width="64" height="64" rx="16.6"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#tile-clip)">
+    <rect width="64" height="64" fill="url(#bg-tile)"/>
+    <rect width="64" height="64" fill="url(#glow-blue)"/>
+    <rect width="64" height="64" fill="url(#glow-yellow)"/>
+
+    <!-- 来自 python.svg 的双色蛇形标识，居中缩放为 64% -->
+    <g transform="translate(11.52 11.52) scale(1.28)" filter="url(#emblem-shadow)">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M13.0164 2C10.8193 2 9.03825 3.72453 9.03825 5.85185V8.51852H15.9235V9.25926H5.97814C3.78107 9.25926 2 10.9838 2 13.1111L2 18.8889C2 21.0162 3.78107 22.7407 5.97814 22.7407H8.27322V19.4815C8.27322 17.3542 10.0543 15.6296 12.2514 15.6296H19.5956C21.4547 15.6296 22.9617 14.1704 22.9617 12.3704V5.85185C22.9617 3.72453 21.1807 2 18.9836 2H13.0164ZM12.0984 6.74074C12.8589 6.74074 13.4754 6.14378 13.4754 5.40741C13.4754 4.67103 12.8589 4.07407 12.0984 4.07407C11.3378 4.07407 10.7213 4.67103 10.7213 5.40741C10.7213 6.14378 11.3378 6.74074 12.0984 6.74074Z" fill="url(#py-blue)"/>
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M18.9834 30C21.1805 30 22.9616 28.2755 22.9616 26.1482V23.4815L16.0763 23.4815L16.0763 22.7408L26.0217 22.7408C28.2188 22.7408 29.9998 21.0162 29.9998 18.8889V13.1111C29.9998 10.9838 28.2188 9.25928 26.0217 9.25928L23.7266 9.25928V12.5185C23.7266 14.6459 21.9455 16.3704 19.7485 16.3704L12.4042 16.3704C10.5451 16.3704 9.03809 17.8296 9.03809 19.6296L9.03809 26.1482C9.03809 28.2755 10.8192 30 13.0162 30H18.9834ZM19.9015 25.2593C19.1409 25.2593 18.5244 25.8562 18.5244 26.5926C18.5244 27.329 19.1409 27.9259 19.9015 27.9259C20.662 27.9259 21.2785 27.329 21.2785 26.5926C21.2785 25.8562 20.662 25.2593 19.9015 25.2593Z" fill="url(#py-yellow)"/>
+    </g>
+
+    <rect y="60" width="64" height="4" fill="url(#accent-bar)"/>
+  </g>
+
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.9" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5"/>
+</svg>

@@ -79,4 +79,17 @@ export const CAMPUS_LINKS: CampusLinkItem[] = [
     badge: '复习手册',
     source: 'fuckyoualgorithm.vodyanitsa.top',
   },
+  {
+    id: 'fufupython-final-review',
+    title: 'Python 程序设计 · 期末速成与复习手册',
+    url: 'https://fuckyoupython.vodyanitsa.top/',
+    description:
+      '《Python 程序设计》期末速成与复习手册，涵盖教材知识点精讲、PTA 例题、往年题逐题解析、考前速查与交互式刷题。',
+    category: 'resource',
+    tags: ['Python 程序设计', '期末复习', '复习手册'],
+    favicon: '/links/fufupython.svg',
+    icon: 'menu_book',
+    badge: '复习手册',
+    source: 'fuckyoupython.vodyanitsa.top',
+  },
 ]
