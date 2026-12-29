@@ -1785,20 +1785,35 @@ func (h *AdminHandler) DeleteBucket(c *gin.Context) {
 func (h *AdminHandler) RecalculateBucket(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	var total int64
-	if err := h.db.Model(&model.Material{}).
-		Where("bucket_id = ? AND status IN ?", id, []string{model.MaterialStatusActive, model.MaterialStatusHidden}).
-		Select("COALESCE(SUM(file_size), 0)").
-		Scan(&total).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "统计已用容量失败"})
-		return
-	}
-	res := h.db.Model(&model.StorageBucket{}).Where("id = ?", id).Update("used_bytes", total)
-	if res.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "写回已用容量失败"})
-		return
-	}
-	if res.RowsAffected == 0 {
+	err := h.db.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		// Lock the bucket before recalculation so a material confirmation or
+		// deletion waiting to adjust its counter is not overwritten.
+		var bucket model.StorageBucket
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", id).First(&bucket).Error; err != nil {
+			return err
+		}
+		var materials, avatars int64
+		if err := tx.Model(&model.Material{}).
+			Where("bucket_id = ? AND status IN ?", id, []string{model.MaterialStatusActive, model.MaterialStatusHidden}).
+			Select("COALESCE(SUM(file_size), 0)").Scan(&materials).Error; err != nil {
+			return err
+		}
+		// Avatar confirmations and removals also adjust used_bytes. Reconcile
+		// current avatar references as well as the published/hidden materials.
+		if err := tx.Model(&model.User{}).
+			Where("avatar_bucket_id = ? AND avatar_key <> '' AND avatar_size > 0", id).
+			Select("COALESCE(SUM(avatar_size), 0)").Scan(&avatars).Error; err != nil {
+			return err
+		}
+		total = materials + avatars
+		return tx.Model(&model.StorageBucket{}).Where("id = ?", id).Update("used_bytes", total).Error
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "存储桶不存在"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "重算已用容量失败"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"used_bytes": total})

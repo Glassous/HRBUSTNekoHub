@@ -26,6 +26,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const maxAvatarSizeBytes int64 = 5 * 1024 * 1024 // 5 MB
@@ -1230,12 +1231,27 @@ func (h *AuthHandler) ConfirmAvatarUpload(c *gin.Context) {
 		return
 	}
 
-	oldBucketID := user.AvatarBucketID
-	oldKey := user.AvatarKey
-	oldSize := user.AvatarSize
+	var oldBucketID, oldKey string
+	var oldSize int64
 	now := time.Now()
 
-	if err := h.db.Transaction(func(tx *gorm.DB) error {
+	if err := h.db.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		// The user attached by authentication middleware may be stale. Serialize
+		// avatar confirmations for the same user and read the committed avatar
+		// inside the transaction before deciding how much capacity to charge.
+		var previous model.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "avatar_bucket_id", "avatar_key", "avatar_size").
+			First(&previous, user.ID).Error; err != nil {
+			return err
+		}
+		oldBucketID, oldKey, oldSize = previous.AvatarBucketID, previous.AvatarKey, previous.AvatarSize
+
+		delta := actualSize
+		if oldBucketID == req.BucketID && oldKey == req.StorageKey {
+			// A successfully confirmed object may be retried, or the same key
+			// may have been overwritten while its presigned PUT was valid.
+			delta -= oldSize
+		}
 		if err := tx.Model(&model.User{}).Where("id = ?", user.ID).Updates(map[string]any{
 			"avatar_bucket_id":  req.BucketID,
 			"avatar_key":        req.StorageKey,
@@ -1244,9 +1260,13 @@ func (h *AuthHandler) ConfirmAvatarUpload(c *gin.Context) {
 		}).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&model.StorageBucket{}).Where("id = ?", req.BucketID).
-			Update("used_bytes", gorm.Expr("used_bytes + ?", actualSize)).Error; err != nil {
-			return err
+		res := tx.Model(&model.StorageBucket{}).Where("id = ?", req.BucketID).
+			Update("used_bytes", gorm.Expr("CASE WHEN used_bytes + ? < 0 THEN 0 ELSE used_bytes + ? END", delta, delta))
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return s3util.ErrBucketNotFound
 		}
 		return nil
 	}); err != nil {
