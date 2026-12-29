@@ -22,6 +22,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var allowedExtensions = map[string]bool{
@@ -1146,7 +1147,7 @@ func (h *MaterialHandler) confirmUpload(c *gin.Context, agent bool) {
 	}
 	mat.FileSize = actualSize
 
-	var alreadyActive bool
+	var alreadyActive, invalidStatus bool
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(&model.Material{}).
 			Where("id = ? AND status = ?", mat.ID, model.MaterialStatusPending).
@@ -1158,7 +1159,18 @@ func (h *MaterialHandler) confirmUpload(c *gin.Context, agent bool) {
 			return res.Error
 		}
 		if res.RowsAffected == 0 {
-			alreadyActive = true
+			// Another request may have confirmed or deleted the material
+			// while HeadObject was in flight. Only active is a successful retry.
+			var current model.Material
+			if err := tx.Select("status").First(&current, mat.ID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					invalidStatus = true
+					return nil
+				}
+				return err
+			}
+			alreadyActive = current.Status == model.MaterialStatusActive
+			invalidStatus = !alreadyActive
 			return nil
 		}
 		if err := tx.Model(&model.StorageBucket{}).
@@ -1193,6 +1205,10 @@ func (h *MaterialHandler) confirmUpload(c *gin.Context, agent bool) {
 		return nil
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "确认发布失败"})
+		return
+	}
+	if invalidStatus {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "资料状态不可确认"})
 		return
 	}
 	if alreadyActive {
@@ -1688,7 +1704,21 @@ func softDeleteMaterial(ctx context.Context, db *gorm.DB, pool *s3util.Pool, mat
 
 	now := time.Now()
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		wasOccupied := mat.Status == model.MaterialStatusActive || mat.Status == model.MaterialStatusHidden
+		// Confirmation may have changed status and file size while the
+		// object-store request was in flight. Lock the row before reading
+		// its charge and keep the lock until the deletion commits.
+		var current model.Material
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("status", "bucket_id", "file_size").First(&current, mat.ID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if current.Status == model.MaterialStatusDeleted {
+			return nil
+		}
+		wasOccupied := current.Status == model.MaterialStatusActive || current.Status == model.MaterialStatusHidden
 		res := tx.Model(&model.Material{}).
 			Where("id = ? AND status != ?", mat.ID, model.MaterialStatusDeleted).
 			Updates(map[string]any{
@@ -1706,10 +1736,10 @@ func softDeleteMaterial(ctx context.Context, db *gorm.DB, pool *s3util.Pool, mat
 		if res.RowsAffected == 0 {
 			return nil
 		}
-		if wasOccupied && mat.BucketID != "" && mat.FileSize > 0 {
+		if wasOccupied && current.BucketID != "" && current.FileSize > 0 {
 			if err := tx.Model(&model.StorageBucket{}).
-				Where("id = ?", mat.BucketID).
-				Update("used_bytes", gorm.Expr("CASE WHEN used_bytes > ? THEN used_bytes - ? ELSE 0 END", mat.FileSize, mat.FileSize)).Error; err != nil {
+				Where("id = ?", current.BucketID).
+				Update("used_bytes", gorm.Expr("CASE WHEN used_bytes > ? THEN used_bytes - ? ELSE 0 END", current.FileSize, current.FileSize)).Error; err != nil {
 				return err
 			}
 		}
